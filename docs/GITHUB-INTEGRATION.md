@@ -1,10 +1,10 @@
-# GitHub / Git 集成
+# GitHub / Git 集成 v0.3
 
-## 1. 认证与能力
+## 1. 认证与读取
 
-建议 MVP 使用控制器已有 `gh` 认证（`gh auth status`，检查实际账号、组织、仓库权限；不输出 token）。GitHub REST API 作为替代 adapter，后期可采用组织安装的 GitHub App 和短期 installation token。仅读取 Issue/PR 时最小 read 权限；发 Issue 评论需要对应写权限，推分支需要 contents write，创建 PR 需要 pull requests write，组织仓库创建需组织许可及相应 administration write。不要把 repo 管理员等同组织管理员。GitHub App/Assignee 名称、GitHub Actions runner 与 DSH Agent 是不同概念，MVP 不创建假 bot 账号。认证参考 [REST authentication](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api)、[repo API](https://docs.github.com/en/rest/repos/repos#create-an-organization-repository)。
+MVP 使用控制器已有的 `gh` 认证，检查实际账号、组织和仓库权限，不输出 token。后期可采用 GitHub App 短期 installation token。读取 Issue、推分支、创建 PR 和组织管理是不同权限，不能把 repo 管理员等同组织管理员，也不创建假 bot Assignee。
 
-示例只用于手工探针（无需交给模型）：
+手工只读探针：
 
 ```sh
 gh auth status
@@ -14,29 +14,61 @@ git status --short --branch
 git remote -v
 ```
 
-固定 repo allowlist、稳定 repository id、canonical owner/name、基线 branch、远端 URL，检查 redirect/renamed repo。拒绝来自 Issue 的任意 URL、path 或 gh 参数。使用 argv、结构化 JSON，不把 markdown 注入 shell。分页、ETag/限流、API 错误分类；Issue 变化影响授权范围时要求重新批准，不直接使用旧任务包。gh CLI 支持的 JSON 字段以实际 `gh ... --help` 为准。
+固定 repo allowlist、稳定 repository id、canonical owner/name、base branch 和远端 URL，检查 redirect/rename。拒绝来自 Issue 的任意 URL、path 或 gh 参数；使用 argv 和结构化 JSON。处理分页、ETag/限流和错误分类。Issue/评论变化影响授权范围时重新批准。
 
-## 2. 工作区与 Git 安全
+**GitHub 凭据只在控制器进程和控制器 OS 身份中可用。** worker/reviewer 不得继承环境、credential helper、SSH agent、gh 配置或能读取这些凭据的 HOME/IPC。
 
-优先单独 clone（每任务物理目录、独立 `.git`，远端使用受信 fetch）；从 pinned base SHA 创建唯一 branch，不在用户 checkout 执行重置或清理。审核另起只读 checkout 到冻结 SHA。目录在专用 data root 下，以本地生成 task id 命名，拒绝 symlink escape、路径穿越、未知/用户目录、UNC/Windows junction（实际 canonicalize）。任务终止后只清理本项目拥有且确认无活进程的目录，脏数据先保存 diff/备份；不使用 `git clean -fdx` 或强制删用户目录。
+## 2. 默认工作区：可信 clone 与 source-only export
 
-可信任务可选 worktree（[Git worktree 官方文档](https://git-scm.com/docs/git-worktree)）：
+独立 clone 只解决共享 metadata，不会使 worker 自己的 `.git` 只读。因此 MVP 不把“每任务独立 worker clone”作为安全基线，也不让控制器在 worker clone 内提交。
 
-```sh
-# 受信控制器示例；变量来自已验证本地记录而非 Issue
- git fetch origin dev
- git worktree add -b dga/issue-70/task-EXAMPLE /ABS/OWNED/worktree BASE_SHA
- git worktree list --porcelain
-```
+### 控制器侧
 
-worktree 共享 common Git directory、refs、config、hooks，不能作为安全隔离；若 DSH 要 `--add-dir` 才可写 Git metadata，则默认拒绝此授权，改独立 clone 或由 supervisor 提交。禁止用不可信 repo hooks/config/filters 在高权限进程执行 Git；受信 Git 环境禁用非必要 hooks、外部 filter、credential helper、include、危险协议/外部 diff driver，验证 staged 内容、symlink、子模块、LFS、路径与远端。独立 clone 仍有恶意代码风险，沙箱必须单独验证。
+1. 从 pinned base SHA 准备控制器拥有的干净 clone/object DB，路径不对 worker 可见或可写。
+2. 创建任务内部 ref 和导出清单；固定 base、remote、期望 tree 和策略 revision。
+3. 使用受信 Git 配置，禁用非必要 hooks、外部 filter、credential helper、include、危险协议和外部 diff。控制器只在这个干净域执行 fetch、commit、rev-parse、push 等操作。
 
-## 3. 发布 saga
+### Worker 侧
 
-任务分支唯一且可追踪，例如 `dga/issue-70/<task-id>`；真实 base branch 来自配置（鱼塘为 dev，通用项目不硬编码）。控制器检查 `git status`、候选完整 SHA、审核 SHA、基线最新状态、远端权限、规则及批准 token；如果远端 base 更新，重新评估冲突与必要的 rebase/review，不让模型自动 force push。发布前扫描敏感内容、workflow/权限/依赖/锁文件变更（此类需要显式专项审批）。
+1. 从 base tree 导出源码到隔离环境，**不导出 `.git`**。任务包提供 base SHA、控制器生成的 diff/log/规则等只读资料。
+2. worker 不需要也不能通过 `git add/commit` 生成权威候选。若项目测试硬依赖 Git metadata，另行批准一次性隔离 clone；该 clone 和其中所有输出仍不可信，控制器不得复用其 metadata。
+3. worker 完全停止后才采集。运行中不并发读取并提交变化中的目录。
 
-`push` 和 `create PR` 分两个 intent，批准精确 candidate SHA、repo、head、base、动作及有效期。查询远端 head 和 PR 结果，不以文本输出认定成功。PR 已存在则核对 repo/head/base/sha/idempotency marker；重复或未知暂停。PR 正文附 Issue、复现、改动、真实测试/未跑、审查 SHA 与回滚；不上传私密日志。默认不 auto-merge、关闭 Issue、改组织权限、打 tag、发 release。GitHub CI 仅辅助证据，非必然绿色。
+### 安全采集与冻结
 
-## 4. Webhook（M5）
+采集端不跟随链接，不用 shell 拼接路径，并至少验证：
 
-默认本地手工领取或显式轮询白名单。官方 DSH webhook 适配器能验签，但其 dispatch 非持久；若使用它，必须证明响应前事件已可靠落库，否则另建受控 ingress/轮询对账。对 GitHub delivery ID 唯一索引，验证 raw body HMAC SHA256、大小、内容类型、事件名、repo id、安装及 action；Webhook 事件本身不是启动/发布授权。HTTP 先持久化 accepted event 再 2xx；重复返回安全结果，失败重试有界。防回环（自己发的评论/PR 不再次触发任务）、重放与洪泛，所有公网暴露需单独维护者授权和 TLS；不开放宿主控制面到公网。
+- canonical path 必须位于本次 export；拒绝路径穿越、绝对路径、驱动器/UNC escape、case/保留名碰撞及任意 `.git` 分量；
+- 常规文件、大小、数量、总字节和 executable bit 符合策略；新增 symlink 只作为 Git symlink blob 处理，绝不在控制器文件系统展开；junction/reparse point 默认拒绝；
+- 多硬链接文件默认拒绝，避免采集到 export 外的别名对象；文件身份和读取过程需防竞态；
+- submodule/gitlink、LFS pointer/filter、workflow、权限、安全和依赖锁文件变化走专项审批；
+- 变更路径与任务 scope、当前 base 和原始导出清单一致，未知变化进入 blocked/reconcile。
+
+获准变更由控制器导入自己的干净 clone，验证 staged tree 后创建 candidate commit。候选 SHA、tree、diff 和文件清单来自这一 Git object DB，而不是 worker 报告或 worker `.git`。
+
+## 3. 审核与权威 gate
+
+Reviewer 从 candidate 获得新建的一次性副本。候选不可变指**控制器中的 SHA/tree 不变**，不是假设审核目录永远物理只读。测试可产生获准产物，但该副本在 Agent 运行后不再作为受信 checkout 使用。
+
+- Reviewer 不修改权威 candidate；任何源码修复建议都进入新的开发 attempt。
+- 发现审核副本源码被改、证据对应其他 SHA 或关键 gate 无法复验时，不得 pass。
+- 所有发布必需 gate 都由控制器按 commandId 在**另一个 fresh candidate 环境**重跑；不能复用 developer/reviewer 已污染的 metadata。
+- 维护者看到的是控制器生成的完整 diff、真实检查、未跑项、runtime mode/fingerprint、isolation 指纹和 candidate SHA。
+
+## 4. 可信 worktree（后期）
+
+可信任务可评估 worktree，但其 common Git directory、refs、config 和 hooks 共享，不能作为安全隔离。若给 DSH `--add-dir <git-dir>`，还会授予共享 metadata 写权限，后续宿主 Git 可能执行被修改的 hooks/config。默认拒绝；只有明确可信任务、专项审查和额外控制器防护才可启用。
+
+## 5. 发布 saga
+
+任务分支唯一且可追踪。控制器检查 candidate 完整 SHA、审核 SHA、fresh 权威 gate、base 最新状态、远端权限、规则和审批 intent。base 更新时重新评估冲突及必要的新 candidate/review，不自动 force push。
+
+`push` 和 `create PR` 分两个不可变 intent，批准精确 candidate、repo、head、base、动作和有效期。先写 intent，再执行远端操作，最后写 receipt；超时或崩溃按稳定 branch/task marker/candidate 对账，不盲重试。PR 已存在则核对 repo/head/base/sha/marker，匹配不唯一或内容不符则暂停。
+
+PR 正文附 Issue、复现、改动、真实测试/未跑、审查 SHA 与回滚，不上传私密日志。默认不 auto-merge、关闭 Issue、改权限、打 tag 或 release。GitHub CI 是辅助证据，不能替代本地权威 gate。
+
+## 6. Webhook（M5）
+
+默认本地手工领取或显式轮询白名单。若复用 DSH webhook，必须先证明响应前事件可靠落库。对 delivery ID 唯一索引，验证 raw body HMAC SHA256、大小、内容类型、事件名、repo id、安装和 action；事件本身不是启动/发布授权。
+
+先持久化 accepted event 再 2xx；重复返回安全结果，失败重试有界。防回环、重放和洪泛。公网暴露需独立授权和 TLS，不开放宿主控制面。

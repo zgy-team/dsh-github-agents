@@ -2,12 +2,57 @@
   "schemaVersion": 1,
   "enabled": false,
   "repositories": [],
-  "scheduler": {"maxConcurrent": 1, "maxPerRepository": 1, "autoClaim": false, "leaseMs": 120000, "heartbeatMs": 15000},
-  "runner": {"kind": "headless", "profile": "headless", "timeoutMs": 900000, "maxAttempts": 2},
-  "workspace": {"mode": "clone"},
-  "roles": {"developer": {"profile": null}, "reviewer": {"profile": null}, "coordinator": {"profile": null}, "architect": {"profile": null}},
-  "budget": {"maxRunMs": 1800000, "maxCost": null},
-  "publish": {"requireApproval": true, "autoMerge": false, "autoClose": false},
-  "retention": {"days": 14},
-  "github": {"credentialSource": "gh-controller"}
+  "scheduler": {
+    "maxConcurrent": 1,
+    "maxPerRepository": 1,
+    "autoClaim": false,
+    "leaseMs": 120000,
+    "heartbeatMs": 15000
+  },
+  "runtime": {
+    "mode": "purge-compatible",
+    "requireTrusted": true,
+    "acceptedFingerprints": []
+  },
+  "isolation": {
+    "backend": null,
+    "network": "deny",
+    "privateHome": true,
+    "processTreeKill": true
+  },
+  "runner": {
+    "kind": "headless",
+    "profile": "dga-dev",
+    "commandMode": "brokered",
+    "timeoutMs": 900000,
+    "maxAttempts": 2
+  },
+  "workspace": {
+    "mode": "source-export"
+  },
+  "roles": {
+    "developer": { "profile": null },
+    "reviewer": { "profile": "dga-review" },
+    "coordinator": { "profile": null },
+    "architect": { "profile": null }
+  },
+  "review": {
+    "workspace": "disposable-copy"
+  },
+  "budget": {
+    "maxRunMs": 1800000,
+    "maxCost": null
+  },
+  "publish": {
+    "requireApproval": true,
+    "freshGateRequired": true,
+    "autoMerge": false,
+    "autoClose": false
+  },
+  "retention": {
+    "days": 14
+  },
+  "github": {
+    "credentialSource": "gh-controller"
+  }
 }

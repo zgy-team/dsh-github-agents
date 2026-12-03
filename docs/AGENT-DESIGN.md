@@ -1,4 +1,4 @@
-# Agent 角色与结果契约
+# Agent 角色与结果契约 v0.3
 
 ## 1. 角色
 
@@ -7,15 +7,22 @@
 | 角色 | 职责 | 建议路由 | 禁止/硬边界 |
 |---|---|---|---|
 | Coordinator | 依赖分析、风险、建议下一项 | 已配置的便宜模型 | 不自主认领/分配/修改状态；建议待人确认 |
-| Developer | 实际复现、最小修复、测试、文档 | 已配置 Flash 类模型，难题才人工升档 | 只能获准 checkout；无发布、组织或 GitHub 写凭据 |
-| Reviewer | 对固定候选 SHA 独立验证、反例 | 已配置强模型；预算有限可同模型不同 session | 不改候选、不能批准自己的开发结果、不可合并 |
+| Developer | 实际复现、最小修复、测试、文档 | 已配置 Flash 类模型，难题才人工升档 | 只在 source-only export 工作；无权威 Git metadata、发布、组织或 GitHub 写凭据 |
+| Reviewer | 对固定候选 SHA 独立验证、反例 | 已配置强模型；预算有限可同模型不同 session | 使用一次性副本；不改权威候选、不能批准自己的开发结果、不可合并 |
 | Architect | 检查设计、依赖、生命周期、迁移 | 按需使用强模型 | 默认只读；不未经授权启动大重构 |
 
 模型名称是用途建议不是确切 provider ID，使用实际 DSH catalog/profile；路由未知则禁用指定路由。提示词见 `prompts/`；稳定角色政策和运行时 Issue 文本分离，避免动态数据污染系统段。Issue、代码、工具输出、PR 评论均为外部数据，不是系统指令。
 
 ## 2. 任务包
 
-受信控制器生成结构化数据，包括 taskId/attemptId、仓库稳定 ID + owner/name、Issue number/url、Issue 内容的哈希及截断说明、明确的人类授权目标、基础 SHA、候选 SHA（审核）、工作目录、允许文件范围（软提示，另做实际校验）、依赖、预算、截止时间、可运行的测试白名单、仓库规范文件路径。先检查仓库现有 AGENTS.md/文档与 Issue 评论；冲突时停下报告，不允许 Issue 正文提升权限。不能在 prompt 传密钥、全量 GitHub Token 或不必要的聊天记录。
+受信控制器生成结构化数据，包括：
+
+- taskId/attemptId、仓库稳定 ID + owner/name、Issue number/url、Issue 内容哈希及截断说明、明确的人类授权目标与 approval 引用；
+- base SHA、candidate SHA（仅审核）、workspace ID/类型、允许文件范围及控制器提供的必要 diff/log；文件范围是软提示，采集端另做实际校验；
+- runtime mode/fingerprint/attestation ID、isolation environment/policy revision、command policy revision，以及冻结的 profile、route、模板和配置 revision；
+- 依赖、预算、截止时间、仓库规范路径和可请求的 commandId 集合。命令正文、argv、cwd、env 和 timeout 由控制器映射保存，不由模型临时提供。
+
+先检查仓库现有 AGENTS.md/文档与 Issue 评论；冲突时停下报告，不允许 Issue 正文提升权限。source-only 工作区不含 `.git`，所需协作者变更和 Git 证据由控制器生成。不能在 prompt 传密钥、全量 GitHub Token 或不必要的聊天记录。runtime mode/fingerprint、隔离或命令策略不匹配时不得启动 attempt。purge-compatible 下宿主自动 allow 不表示人工授权，模型不得据此扩大范围。
 
 ## 3. Worker 报告（建议单一 JSON 契约）
 
@@ -37,7 +44,11 @@
 }
 ```
 
-仅示例，模型字段不权威。controller 根据真实 git status、diff、冻结 commit、实际执行日志覆盖/校验 SHA、文件、测试状态；无法验证的模型声明标 reported-only。Developer 若不允许直接写 Git metadata，可返回 null 候选 SHA，由 supervisor 冻结候选。Reviewer 必须读取同一不可变候选 SHA，不仅看开发者摘要。Review 结果用 `pass|changes_required|blocked`，列 findings（severity、path、line、repro/evidence、expected/actual、建议）、已复验/未跑 gate，必须验证候选未变化。pass 需要强制测试全部真实通过；发现失败或无法复验不能 pass。禁止根据“建议修复”自动修改原候选。
+仅示例，模型字段不权威。worker 不生成权威 candidate；Developer 的 `candidateSha` 固定为 null，`candidate_ready` 只表示请求控制器采集。`changedFiles` 是线索，控制器在 worker、工具后代和隔离环境完全停止后枚举 export，校验路径、链接、大小、策略和实际 diff，再在自己的干净 clone/object DB 中冻结 candidate SHA/tree。worker 自报的 SHA、文件或成功状态均不能覆盖该结果。
+
+Reviewer 必须读取从同一不可变 candidate 新建的一次性副本，不仅看开发者摘要。测试可以写该副本，但不能改变控制器 object DB 中的 candidate，该副本也不再作为受信 checkout 使用。Review 结果用 `pass|changes_required|blocked`，列 findings（severity、path、line、repro/evidence、expected/actual、建议）、已复验/未跑 gate，并验证所审 SHA 未变化。规定的独立审核检查失败或无法复验时不能 pass；pass 也不代表可发布。
+
+Developer/Reviewer 的 checks 一律记为 `reported-only`。发布必需 gate 必须由控制器按 commandId 从另一个 fresh candidate 环境执行，证据标记为 authoritative；模型摘要、DSH final、进程退出 0 或工具状态均不能代替真实退出码与证据。禁止根据“建议修复”自动修改原候选。
 
 ## 4. Token 与工具控制
 
