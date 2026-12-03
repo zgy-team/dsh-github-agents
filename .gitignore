@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.jsonl
+logs/
+workspaces/
+.attic/
+config.local.json
