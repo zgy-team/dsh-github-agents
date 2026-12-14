@@ -13,3 +13,5 @@ logs/
 workspaces/
 .attic/
 config.local.json
+runtime.local.json
+native/windows/bin/
