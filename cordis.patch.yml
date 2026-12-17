@@ -1,0 +1,7 @@
+- insert:
+    - id: dga-runtime-control
+      name: '@zgy-team/dsh-github-agents'
+      config:
+        manifestPath: !!js "process.env.DGA_RUNTIME_MANIFEST ?? ''"
+        configPath: !!js "process.env.DGA_RUNTIME_CONFIG ?? null"
+        evidencePath: !!js "process.env.DGA_ISOLATION_EVIDENCE ?? null"

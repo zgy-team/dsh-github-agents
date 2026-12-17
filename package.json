@@ -1,10 +1,26 @@
 {
   "name": "@zgy-team/dsh-github-agents",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "private": true,
+  "description": "Fail-closed DSH runtime control for the dsh-github-agents controller",
   "type": "module",
+  "main": "./index.js",
+  "files": [
+    "bin/",
+    "lib/",
+    "index.js",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml",
+      "platforms": ["win32"]
+    }
+  },
   "engines": {
-    "node": ">=24.9.0"
+    "node": ">=24.9.0",
+    "dsh": "0.3.0-rc.2"
   },
   "scripts": {
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
@@ -15,6 +31,9 @@
     "cli": "node bin/dga.mjs"
   },
   "exports": {
+    ".": "./index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
     "./security/jcs": "./lib/security/jcs.js",
     "./runner/runtime-identity": "./lib/runner/runtime-identity.js",
     "./runner/windows-launcher": "./lib/runner/windows-launcher.js"

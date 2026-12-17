@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { InstallationFiles } from '../../lib/runner/installation-files.js';
@@ -134,6 +134,27 @@ test('ASAR block corruption, archive links and escaping unpacked links fail clos
   }));
   await symlink(outside, path.join(value.installRoot, 'resources', 'app.asar.unpacked'), 'junction');
   await assert.rejects(() => new InstallationFiles(value.installRoot).read('resources/app.asar/escaped.txt'), { code: 'path_outside_root' });
+});
+
+test('archive reads support an unwrapped physical filesystem for the Electron host', { skip: process.platform !== 'win32' }, async (t) => {
+  const value = await fixture(t);
+  const calls = [];
+  const fileSystem = {
+    realpath: async (candidate) => {
+      calls.push(['realpath', candidate]);
+      return realpath(candidate);
+    },
+    open: async (candidate, flags) => {
+      calls.push(['open', candidate, flags]);
+      return open(candidate, flags);
+    },
+  };
+  const reader = new InstallationFiles(value.installRoot, { fileSystem });
+  const file = await reader.read('resources/app.asar/dsh/cli.js');
+  assert.equal(file.bytes.toString(), value.files['dsh/cli.js']);
+  assert.deepEqual(calls.map(([name]) => name), ['realpath', 'open']);
+  assert.equal(calls[0][1], path.join(value.installRoot, 'resources', 'app.asar'));
+  assert.equal(process.noAsar, undefined);
 });
 
 test('launcher independently verifies an ASAR CLI and keeps fixed argv', { skip: process.platform !== 'win32' }, async (t) => {
