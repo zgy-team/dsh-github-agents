@@ -1,6 +1,6 @@
 # 执行路线图 v0.3
 
-> 尚无运行时代码，以下均为建议待办，编号 DGA-xx 是计划 ID，不是 GitHub Issue 编号。每项可直接拆成六段式 Issue。优先级 P1=安全/数据/不可运行，P2=核心功能，P3=扩展优化；不以标签代替依赖关系。本机只完成部分静态/CLI 预检，设计选择 `purge-compatible`，但 attestation 为 `unknown`，真实模型端到端和外部隔离未完成，详见 [COMPATIBILITY](COMPATIBILITY.md)。
+> 已有 M0 基础实现和最小控制面插件的本机加载验证，不代表任一阶段已经退出。编号 DGA-xx 是计划 ID，不是 GitHub Issue 编号。每项可直接拆成六段式 Issue。优先级 P1=安全/数据/不可运行，P2=核心功能，P3=扩展优化；不以标签代替依赖关系。设计选择 `purge-compatible`，当前 attestation 为 `unknown`，真实模型端到端和当前 runtime 的完整外部隔离复验未完成，详见 [COMPATIBILITY](COMPATIBILITY.md)。
 
 ## M0 · 可行性、安全基线（首先）
 

@@ -36,7 +36,7 @@ flowchart TD
     E --> S
 ```
 
-控制器初期是本地 CLI 进程，通过隔离 adapter 的 `ProcessFactory` 启动 Headless。DSH 插件后续仅是控制面适配器，复用同一 service；如需守护进程，明确 IPC 鉴权和生命周期，避免 GUI 重载启动两个 scheduler。
+控制器初期是本地 CLI 进程，通过隔离 adapter 的 `ProcessFactory` 启动 Headless。当前最小 DSH 插件入口仅是控制面适配器，复用同一 `RuntimeService`；不拥有第二套状态源或 scheduler。任务执行、面板和发布能力尚未接入；如需守护进程，明确 IPC 鉴权和生命周期，避免 GUI 重载启动两个 scheduler。
 
 Worker 与 controller 不共享凭据、HOME、可写 Git metadata 或任意本机路径。模型与测试产生的结果均为不可信输入。隔离环境外的模型代理（如需要）只暴露冻结 route 和额度，不暴露通用凭据或任意代理能力。
 
@@ -62,11 +62,11 @@ lib/
   security/                     # runtime attestation、capability、路径、secret ref
   observability/                # 事件、日志、进度、审计
   adapters/cli/
-  adapters/dsh/                 # M4 控制面接入，不拥有第二套 service
+  adapters/dsh/                 # 最小控制面接入，不拥有第二套 service
   adapters/web/
 prompts/
 client/
-index.js  cordis.patch.yml       # M4 按真实入口构建
+index.js  cordis.patch.yml       # 最小控制面 bundle，已实测安装与加载
 examples/  docs/  test/
 ```
 

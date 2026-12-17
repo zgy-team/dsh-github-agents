@@ -105,3 +105,42 @@ Windows runner 不能直接假定 `spawn('dsh', argv, { shell:false })` 可用�
 - 上述预检没有修改 DSH 安装、profile、`.env` 或凭据，也没有进行 GitHub 写操作；后续文档提交/推送不属于运行时探针。
 - 运行时升级、重装、mode 变化或任何安全关键文件变化都会使本记录失效；版本号不变也必须重新校验。
 - “设计支持 purge-compatible”不表示当前安装已获得维护者指纹接受，也不表示兼容实现和外部隔离已经存在。
+
+## 7. 2026-12-17 复核：解包 rc2 与最小控制面插件
+
+本节是后续实机结果；第 1–6 节保留原始 `0.2.2-rc.5` 预检，不是当前版本证明。
+
+### 当前 runtime 与静态身份
+
+- 当前实际入口是 `resources/app/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js`，不是此前清单中的 `resources/app.asar`。固定 argv、直接 executable、`shell:false` 的 `--version` 调用退出 0，输出 `0.3.0-rc.2`。
+- DSH/Desktop 均为 `0.3.0-rc.2`；控制器 Node 为 `v24.21.0`，Electron Node 为 `v24.22.3`，Electron 为 `44.11.5`。purge 标记仍在，但位置已变化，新清单绑定当前标记及安全关键文件，而不是复用旧 ASAR 指纹。
+- `runtimeMode` 和 `detectedRuntimeMode` 均为 `purge-compatible`；文件和版本完整性为 `matches: true`，D0 为 `passed`。新静态 SHA-256 fingerprint 为 `5f2c9c4d485454d88f69d06eaf2e0740cb9b566c4e2ff3e698bb846f95644f02`。
+- 本地证据为 `.attic/install-test/m4-repair-01/attestation.json`，包含完整 `runtimeIdentityJson`、fingerprint、launcher 摘要和动态 attestation。`attestedAt` 与动态探针不进入静态指纹。
+- 准入仍为 `unknown`，不是 `trusted`：该指纹未接受，`isolationRevision` 为 `unassigned`，D1–D7 在本轮均为 `not-run`，isolation 为 `not-run`。旧宿主的隔离结果没有移植成新 runtime 的证据。
+
+### 安装与实际加载
+
+实际包为 `@zgy-team/dsh-github-agents@0.1.0-alpha.0`，打包文件 SHA-256 为 `00ad3b9b4b28659f2276cf26cd5d79c252330630f06ac1f0e980979a09b6e841`。使用官方 Desktop CLI 的 `plugin --profile dga-install-test add <tgz> --offline --ignore-scripts --config.store-dir=<独立store>`，真实安装退出码为 0。测试 HOME 位于项目 `.attic` 下，未修改用户现有 Desktop profile。
+
+安装使用当时已经存在的 pnpm `11.28.5`；此前缺失的包管理器并非本代理覆盖安装或修复。没有修改宿主 executable、解包源码或 dsh-purge，也没有操作正在运行的 Desktop 进程。
+
+官方 profile API 已保留 `@deepseek-ai/dsh-base` 并启用本插件。`--profile dga-install-test --dump-config` 退出 0 且包含 `dga-runtime-control`，但这只证明组合；随后还使用官方 `prepareProfile()` 创建根配置，完成 `PluginPackages`、启动环境、`provideCmdline()` 和 readiness 的真实装配。
+
+`test/host/dsh-plugin.test.js` 真实验证结果：
+
+| 验证 | 结果 |
+|---|---|
+| Cordis 注入、非 trusted attestation、dispose 后拒绝新调用 | 通过 |
+| 安装副本经真实 DSH profile 加载、HMR ready、释放服务 | 通过；退出 0，最终 stderr 为空 |
+| 本文件两项宿主测试 | 2 通过、0 失败、0 跳过 |
+| 完整 `npm test`（提供本机 manifest 和隔离测试 HOME） | 63 项：51 通过、0 失败、12 跳过 |
+
+12 个跳过项是未显式启用的 Windows 隔离套件和无凭据真实 Headless 负例，不能记为通过。加载验证没有启动 Headless session、发送 prompt 或调用模型；真实任务、会话恢复、面板、插件卸载/升级/回滚仍未验收。
+
+### 修复与证据边界
+
+- Electron 的 ASAR 虚拟文件视图曾使物理归档 `realpath()` 失败；`InstallationFiles` 现在只在 Electron 下用 `original-fs` 读取底层文件，保留归档、分块与 SHA-256 校验。普通 Node 和测试注入文件系统走独立路径，不关闭 `process.noAsar`。
+- 初次真实 boot 因缺少官方 `cordis.yml` 失败；改为复用官方 `prepareProfile()` 后解决。随后补齐官方 readiness 流程，HMR 从启动警告变为真实 ready，最终 `host-profile-result.json` 的 `stderr` 为空。
+- 安装记录为 `.attic/install-test/m4-repair-01/plugin-install-alpha.json`，官方启用记录为 `enable-profile.json`，实际启动记录为 `host-profile-result.json`。这些文件和测试 HOME 均被 Git 忽略，不是可提交的通用安装清单。
+- 旧本地清单备份为 `.attic/runtime-transitions/2026-12-17/runtime-before-unpacked-rebind.json`。恢复它只会回到已失效的旧 ASAR 声明，不会恢复宿主，也不会使当前插件获得准入。
+- 上述运行和加载验证未读取或复制真实凭据，未进行 GitHub 项目或 Issue 写入、真实 Issue 试点、自动 merge/close、tag 或 release；交付阶段经授权的 commit/push 不属于运行时探针。未调用真实模型，token/cost 均为 `unknown`。

@@ -4,7 +4,7 @@
 
 公开源码参考基线为 `841f76d3c51966375ebed9b25512ebce4ac02079`，CLI 清单为 `0.2.3-alpha.3`，Node engines 为 `^24.22.3 || >=26.13.1`。这些链接只说明该上游提交的契约，不证明本机安装、当前版本或修改版宿主行为。
 
-本机实测为 Desktop `0.2.2-rc.5`、Node/Electron Node `v24.21.0`、Windows x64，实际安全关键源码含 `dsh-purge` 旁路。v0.3 将其纳入显式 `purge-compatible` 兼容模式，不再仅因 purge 的存在判定为不支持；当前本机 attestation 仍为 `unknown`，执行因指纹未接受、外部隔离缺失和探针未完成而不准入。完整证据见 [COMPATIBILITY](COMPATIBILITY.md)。**兼容不等于已认证，版本号、help 和默认 YAML 也不是安全证明。**
+2026-12-17 复核时，本机为 DSH/Desktop `0.3.0-rc.2`、控制器 Node `v24.21.0`、Electron Node `v24.22.3`、Electron `44.11.5`、Windows x64；实际入口为解包的 `resources/app`，安全关键源码仍含 `dsh-purge` 旁路。此前的 `0.2.2-rc.5` 记录是历史预检。v0.3 将该变体纳入显式 `purge-compatible` 兼容模式，不再仅因 purge 的存在判定为不支持；当前 attestation 仍为 `unknown`，执行因指纹未接受、当前 runtime 的隔离复验和探针未完成而不准入。完整证据见 [COMPATIBILITY](COMPATIBILITY.md)。**兼容不等于已认证，版本号、help 和默认 YAML 也不是安全证明。**
 
 | 能力 | 公开参考证据 | 本机状态 / 本项目决策 |
 |---|---|---|
@@ -15,6 +15,12 @@
 | 原生 subagent / Team | 本机安装包及上游对应文档 | 默认禁用；共享 cwd/进程能力不替代工作区和任务账本 |
 | Webhook / worktree 实验包 | 上游对应固定提交文档 | M5/M3 可评估；不作为 MVP 的持久化或安全边界 |
 | SDK / Host API | 本机安装包及上游固定提交 | M4 后评估；不得编造方法、事件或客户端路由 |
+
+### 最小插件入口的实机结论（2026-12-17）
+
+本机 rc2 的实际装配使用 `dsh/lib/profile-boot.js` 的 `prepareProfile()` 创建空根配置，`dsh-app-boot` 的 `createRuntimeResolution()` 与 `PluginPackages` 解析 profile 包，再由 `boot()` 应用 bundle patches。宿主准备还包含 `provideCmdline()`、不可变启动环境快照和成功启动后的 readiness 提交；只执行 `--dump-config` 不证明服务已加载。
+
+当前 `index.js` / `cordis.patch.yml` 仅注入 `dgaRuntime` 控制服务。真实安装副本已验证服务注入、非 trusted attestation、HMR ready 和 Cordis 释放；对应回归为 `test/host/dsh-plugin.test.js`。这是后续 M4 工作的局部前置证据，不代表面板、任务执行、卸载/升级/回滚或完整 M4 已验收。
 
 ## 2. 运行时变体与准入
 
