@@ -42,6 +42,8 @@ Node ESM 包已包含 `index.js`、`cordis.patch.yml` 和 `lib/adapters/dsh/`。
 
 本机 `dga-install-test` 隔离 HOME 中已完成真实 npm 包安装和 bundle 启用。`test/host/dsh-plugin.test.js` 使用官方 `prepareProfile`、`PluginPackages`、`provideCmdline`、启动环境快照和 readiness 流程验证安装副本：注入、非 trusted attestation、HMR ready、释放均通过，且不启动模型任务。证据边界和版本变化见 [COMPATIBILITY](docs/COMPATIBILITY.md)。
 
+同一 npm 包也已通过官方 CLI 安装到本机实际 Desktop profile，保留原有 12 个 bundle，最终 13 个且本插件只出现一次；实际 Desktop 插件页显示 `@zgy-team/dsh-github-agents` 且启用开关为 on。受控 desktop-host 加载验证退出 0，服务注入、显式 manifest 配置和 Cordis 释放成功，当前 Desktop runtime fingerprint 为 `b3de5b7478ce96790c5e42ebe514f2534c9d7cfdfa02d6c555a193743700a691`，准入仍为 `unknown`。普通 Desktop 启动未提供受信 `DGA_RUNTIME_MANIFEST`，因此 `configured:false` 是预期的 fail-closed 行为；UI 已启用不等于任务准入。未启动模型会话或 worker，完整 M0/M4 仍未验收。
+
 ## 目标使用体验（未来，非现有命令）
 
 选择一个已授权仓库 -> 输入 Issue 编号 -> 查看计划、变更范围及预算 -> 确认启动 -> runtime mode/指纹/隔离准入 -> source-only 开发 -> 控制器冻结 candidate -> 一次性副本独立审核 -> fresh 权威 gate -> 维护者批准创建 PR -> 人工合并、确认关闭。所有状态由实际操作回执生成，不将模型自称完成或 purge 自动 allow 作为成功/授权。

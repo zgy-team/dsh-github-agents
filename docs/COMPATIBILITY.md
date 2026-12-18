@@ -144,3 +144,50 @@ Windows runner 不能直接假定 `spawn('dsh', argv, { shell:false })` 可用�
 - 安装记录为 `.attic/install-test/m4-repair-01/plugin-install-alpha.json`，官方启用记录为 `enable-profile.json`，实际启动记录为 `host-profile-result.json`。这些文件和测试 HOME 均被 Git 忽略，不是可提交的通用安装清单。
 - 旧本地清单备份为 `.attic/runtime-transitions/2026-12-17/runtime-before-unpacked-rebind.json`。恢复它只会回到已失效的旧 ASAR 声明，不会恢复宿主，也不会使当前插件获得准入。
 - 上述运行和加载验证未读取或复制真实凭据，未进行 GitHub 项目或 Issue 写入、真实 Issue 试点、自动 merge/close、tag 或 release；交付阶段经授权的 commit/push 不属于运行时探针。未调用真实模型，token/cost 均为 `unknown`。
+
+## 8. 2026-12-18 实际 Desktop profile 安装与启用
+
+本节记录现有 `C:\Users\Administrator\.dsh\profiles\desktop` 的真实安装结果，不替代第 7 节的隔离 HOME 测试。包仍为 `@zgy-team/dsh-github-agents@0.1.0-alpha.0`，tgz SHA-256 仍为 `00ad3b9b4b28659f2276cf26cd5d79c252330630f06ac1f0e980979a09b6e841`。没有修改宿主 executable、解包源码或 dsh-purge。
+
+### 安装失败、根因与修复
+
+| 尝试 | 真实结果 | 根因 / 处理 |
+|---|---|---|
+| 显式独立 store | 退出 1，`ERR_PNPM_UNEXPECTED_STORE` | 现有 profile 的依赖已经链接到另一 store；没有重装或改写其他依赖 |
+| 最小环境使用默认 store | 退出 1，`ERR_PNPM_UNEXPECTED_STORE` | 缺少 `LOCALAPPDATA` 时默认位置落到错误的用户目录下 `.pnpm` store |
+| 复用现有 profile store | 退出 0，`downloaded 0`、`added 1` | 从 `node_modules/.modules.yaml` 读取原 store，并仅向本次固定 argv 传入 `--config.store-dir=<原store>` |
+
+成功调用使用已校验的 Desktop executable 和官方 `desktop-host/lib/cli.js`，`shell:false`，关键参数为：
+
+```text
+plugin --profile desktop add <npm-tgz> --offline --ignore-scripts --config.store-dir=<现有profile的store>
+```
+
+实际使用既有 pnpm `11.28.5`，没有修改全局 pnpm 配置。既有依赖图出现 peer warning，但本包没有 dependencies 或 peerDependencies；没有为消除该提示修改其他插件。安装后原有 12 个 bundle 保留，总数为 13，DGA 恰好一个，`skippedBundles` 为空。安装副本的 18 个运行时代码/配置文件与打包源码逐字节一致。
+
+证据保存在 `.attic/local-install/desktop-ZlFGzg/`：`install-result.json`、`install-result-default-store.json`、`install-result-existing-store.json` 和 `installed-copy-verification.json`。这些是带本机路径的运行记录，已被 Git 忽略，不是通用安装清单。
+
+### 真实 desktop-host 与 GUI
+
+- 使用官方 Desktop profile 目录、包解析和 Cordis 装配执行受控加载，desktop-host 进程退出 0、stderr 为空：`injected:true`、`configured:true`、`released:true`、`bundleCount:13`，worker execution 与 GitHub writes 均为 unavailable。
+- 本次 utility-process 验证有意保持 `readiness:"not-committed"`、`modelSession:"not-started"`；它不是完整 Desktop readiness、Headless 或模型生命周期通过证据。
+- 随后正常启动实际 Desktop，插件页显示 `@zgy-team/dsh-github-agents`，启用开关为 on。普通 Desktop 环境没有注入 `DGA_RUNTIME_MANIFEST`，默认 `configured:false` 是预期 fail-closed 行为；受控加载才显式提供本机 manifest。
+- 实际加载证据为 `desktop-host-result.json` 和 `ui-verification.json`。未启动模型会话，未执行任务、项目/Issue 写入或审批操作。
+
+### 当前身份、回归与剩余边界
+
+当前 Desktop attestation 位于 `.attic/local-install/desktop-ZlFGzg/desktop-attestation.json`，完整 JCS `runtimeIdentityJson` 已独立重算 SHA-256 并匹配：
+
+| 项目 | 实际结果 |
+|---|---|
+| runtime mode / detected mode | `purge-compatible` / `purge-compatible` |
+| 静态 fingerprint | `b3de5b7478ce96790c5e42ebe514f2534c9d7cfdfa02d6c555a193743700a691` |
+| 完整性 / D0 | `true` / `passed` |
+| 准入 / isolation revision | `unknown` / `unassigned` |
+| D1–D7 | 全部 `not-run` |
+| profile 绑定 | 13 个插件 manifest、21 个 overlay、17 个安全关键文件 |
+| token / cost | `unknown` / `unknown` |
+
+完整回归命令为 `DGA_RUNTIME_MANIFEST=<本机验证清单> DGA_TEST_PROFILE_HOME=<隔离测试HOME> npm test`，退出 0，共 63 项：51 通过、0 失败、12 跳过；跳过项不计通过。普通 Desktop 未提供 manifest 的配置状态不是回归失败，也不代表隔离或模型能力已通过。
+
+安装前配置备份位于 `.attic/local-install/desktop-ZlFGzg/backup/`，原始清单与哈希见同目录 `pre-install.json`。回滚未实测；如需回滚，先正常退出 Desktop，再通过官方 remove 和受控恢复处理，不能直接覆盖运行中的 profile。M0 尚未退出，真实任务、模型会话、完整 Headless/NDJSON、面板、自动 merge/close 和发布能力仍未验收或不可用。

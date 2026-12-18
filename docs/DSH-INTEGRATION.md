@@ -22,6 +22,8 @@
 
 当前 `index.js` / `cordis.patch.yml` 仅注入 `dgaRuntime` 控制服务。真实安装副本已验证服务注入、非 trusted attestation、HMR ready 和 Cordis 释放；对应回归为 `test/host/dsh-plugin.test.js`。这是后续 M4 工作的局部前置证据，不代表面板、任务执行、卸载/升级/回滚或完整 M4 已验收。
 
+保留现有 Desktop profile 时，官方包装配通过 `loadProfileDirectory("dsh", dir, installAnchor)` 读取该目录，而不是另建控制面配置源。官方 `plugin --profile desktop add` 会自动把 bundle patch 加入组合；本机实际安装保留原有 12 个 bundle，最终 13 个。受控 desktop-host 加载退出 0，实际 Desktop 插件页也确认本插件已启用；受控验证明确提供本机 runtime manifest，普通 Desktop 未提供时服务保持 `configured:false`。该次 utility-process 验证的 readiness 为 `not-committed`、模型会话为 `not-started`，因此只证明真实装配、注入、attestation 和释放，不证明完整 Desktop readiness、任务执行或完整 M4。
+
 ## 2. 运行时变体与准入
 
 `runtime.mode` 是本项目适配策略，不是 DSH 原生字段，支持：
