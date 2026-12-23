@@ -18,4 +18,4 @@
 - alpha.4 与 alpha.5 均通过官方 CLI 安装到本机 DSH/Desktop `0.3.0-rc.4`；最终 alpha.5 实测面板无 HTTP 404，自动轮询与手动同步均为错误 0。当时远端没有开放 Issue，真实 Issue 入队后的接受/忽略闭环仍 not-run。
 - 新增 `0.1.0-alpha.9` 候选包：修复 purge-compatible Headless 固定 argv、私有 profile provisioning、Worker NDJSON/真实退出码/整树停止门禁及 npm 原生 helper 打包；Windows launcher contract 为 `windows-direct-v2`。Issue 面板区分刷新与操作错误，逐仓库同步失败显示 repoId、错误码和原因，不再误报同步成功。
 - alpha.9 已通过官方 CLI 安装到本机实际 Desktop 与隔离 `dga-install-test` profile，`plugin list` 均确认 `0.1.0-alpha.9`。完整回归 127 项中 114 通过、0 失败、13 按设计跳过；12 个显式隔离项及 1 个真实无凭据负例另以独立命令通过。完整性与 D0 通过，synthetic Windows 外部隔离证据通过；早期 `NetUserAdd` 错误 5 不再是当前阻断。
-- 当前 runtime 指纹仍未接受，decision 为 `unknown`；D1–D5 与 D7 未完成，D6 为 `not-run`，真实 Worker 不准入。真实面板启动轮询和手动同步均为错误 0，但远端没有 Issue，非空真实 Issue 的接受/忽略闭环仍为 `not-run`。未调用真实模型，token/cost 为 `unknown`；完整任务生命周期、恢复演练和真实 GitHub 写入仍未验收。
+- 当前 runtime 指纹仍未接受，decision 为 `unknown`；D1–D5 与 D7 未完成，D6 为 `not-run`，真实 Worker 不准入。真实面板启动轮询和手动同步均为错误 0；经维护者授权创建的真实测试 Issue `#1` 已自动入队，并在实际 Desktop 接受为 `planned` 任务，无 attempts、无待审批、无自动评论或关闭。真实忽略仍为 `not-run`。未调用真实模型，token/cost 为 `unknown`；完整任务生命周期、恢复演练和 GitHub 发布写入仍未验收。

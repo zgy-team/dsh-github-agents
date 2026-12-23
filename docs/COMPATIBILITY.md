@@ -308,7 +308,10 @@ purge-compatible 的 Headless 固定 argv 仅以 `--profile <profile> --json -` 
 
 - alpha.9 已安装并在实际 Desktop 中运行。侧栏与“Issue 审核”页正常，`DB: sqlite`，无 HTTP 404；Runtime 如实显示 `unknown`，Worker 和 GitHub 写入保持 unavailable。
 - 配置仍为全局 `enabled:false`、`scheduler.autoClaim:false`，独立 `issueIntake.enabled:true`、`mode:review`、60 秒轮询、limit 100。启动自动轮询为 `2026-12-23T07:58:36.722Z · 新增 0 · 更新 0 · 错误 0`；点击“立即同步”后为 `2026-12-23T07:59:37.350Z · 新增 0 · 更新 0 · 错误 0`。
-- 同时执行 `gh issue list --repo zgy-team/dsh-github-agents --state all --limit 20 --json number,state,title,url`，退出码 0，返回 `[]`。没有创建真实测试 Issue，所以非空入队及接受/忽略实机闭环仍为 `not-run`；只有 SQLite、CLI、HTTP 和客户端合成回归。
+- 空队列阶段执行 `gh issue list --repo zgy-team/dsh-github-agents --state all --limit 20 --json number,state,title,url`，退出码 0，返回 `[]`。随后维护者明确授权在该仓库创建一条测试 Issue；实际只创建 `#1` `[DGA TEST] Issue 审核队列实机验证`，URL 为 `https://github.com/zgy-team/dsh-github-agents/issues/1`，`createdAt=2026-12-23T08:37:44Z`。
+- 未点击“立即同步”作为首次收件手段，自动轮询已使 `#1` 进入 `pending` 队列。打开 Issue 页时显示待审核 1，随后最近一次自动同步为 `2026-12-23T08:41:02.242Z · 新增 0 · 更新 0 · 错误 0`；新增 0 是因为条目已在先前轮询入库，不表示漏收。
+- 在实际 Desktop 以 `maintainer-local` 点击“接受为任务”后，提示“已接受为 planned 任务，尚未批准运行”。真实任务为 `t-mxzvw3ac-a2667ae5`，状态 `planned`、revision 1、attempts `0/2`、无待处理审批；未启动 Worker 或模型。随后 `gh issue view 1 ... --json state,comments,createdAt,updatedAt` 确认远端仍为 `OPEN`、`comments:[]`，且 `updatedAt` 仍为 `2026-12-23T08:37:44Z`，没有自动评论或关闭。机器可读记录为 `.attic/alpha9-final-2026-12-23/issue-1-intake-verification.json`。
+- 本次唯一远端写操作是维护者明确授权的一次 `gh issue create`。真实“忽略”未单独执行，因为授权仅一条 Issue 且该条已用于接受流程；忽略仍由合成回归覆盖，不记为实机通过。
 - 客户端现在区分状态刷新错误与操作错误；`sync_issues` 的逐仓库失败会显示 repoId、错误码和原因，不再显示“Issue 同步完成”，Issue 页也展示 `lastPoll.errors`。alpha.8 曾实际出现 GitHub GraphQL TLS handshake timeout，随后在同一进程恢复；命令行存在本机回环代理只是环境差异，未证明它就是根因。alpha.9 修复错误可见性，不绕过网络失败。
 - 接受 Issue 仍只创建 `planned` 本地任务，不自动回复、不调用模型、不创建运行审批或写入 GitHub；忽略只修改本地队列。
 
@@ -317,5 +320,5 @@ purge-compatible 的 Headless 固定 argv 仅以 `--profile <profile> --json -` 
 - alpha.9 安装前 DGA 相关 Desktop 文件备份为 `.attic/alpha9-final-2026-12-23/backup/desktop-dga-alpha8.tar`，SHA-256 `653a41d55af661a68cc5d1b9e0c20462d3d56226813d09c71ee67ced5af60400`；原 runtime 清单备份为 `.attic/alpha9-final-2026-12-23/backup/runtime-before-alpha9.json`，SHA-256 `679e6236e9a36c7163dce223bc47cfd995b54e1e95e26911f8893e66d5a6f481`。旧 alpha.8 包仍保留，SHA-256 `84db66810ddd822993e590b23846e12c5d0f49b7c2e3ac3d882a6c53097a8676`。
 - 恢复演练未执行。需要恢复时先正常退出 Desktop，再通过官方包管理器恢复旧包及对应受控清单，重新生成/核对 attestation；不能覆盖正在运行的 profile，也不能把恢复旧包描述成恢复 M0 准入。
 - 当前 Desktop 已运行 alpha.9；修改环境变量、profile、controller 配置或安装包后须正常重启相关 DSH 进程。源码变更须重新构建 helper、运行对应测试、打包安装并重新 attest，旧指纹和审批不能沿用。
-- 真实模型调用、完整成功 Headless/NDJSON 会话、D1–D7 形式化验收、真实 Worker 修改 source-only export 并冻结 candidate、fresh candidate 权威 gate、真实非空 Issue 接受/忽略、GitHub push/PR/评审/合并/关闭/回滚，以及卸载/数据库与包恢复演练均未完成。upstream 模式也未生成独立指纹、attestation 或探针证据。
-- 本轮未调用付费真实模型，tokens/cost 均为 `unknown`；未读取、复制或输出真实 token、`.env`、SSH key 或凭据管理器内容用于测试。M0 未满足退出条件，不能据此进行真实项目 Issue 试点、自动发布或宣称完整插件任务链已通过。
+- 真实模型调用、完整成功 Headless/NDJSON 会话、D1–D7 形式化验收、真实 Worker 修改 source-only export 并冻结 candidate、fresh candidate 权威 gate、真实 Issue 忽略、GitHub push/PR/评审/合并/关闭/回滚，以及卸载/数据库与包恢复演练均未完成。真实 Issue 自动入队与接受已在 `#1` 通过，但不覆盖这些后续阶段。upstream 模式也未生成独立指纹、attestation 或探针证据。
+- 本轮未调用付费真实模型，tokens/cost 均为 `unknown`；未读取、复制或输出真实 token、`.env`、SSH key 或凭据管理器内容用于测试。M0 未满足退出条件；`#1` 仅限显式授权的收件和本地接受验证，不构成真实 Worker 试点或 M0 退出证据，不能据此自动发布或宣称完整插件任务链已通过。

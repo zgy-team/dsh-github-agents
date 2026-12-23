@@ -30,7 +30,7 @@
 
 alpha.5 已通过官方 `dsh.cmd plugin --profile desktop add` 离线安装，安装退出码 0。实际 Desktop 中侧栏、SQLite 和“Issue 审核”均可用，自动轮询及手动同步均显示错误 0；只读 `gh issue list` 同时确认没有开放 Issue。没有真实 Issue 入队后的接受/忽略实机样本，也没有模型、Worker 或 GitHub 写入。
 
-alpha.9 已在同一实际 Desktop 和隔离 `dga-install-test` profile 通过官方 CLI 升级并由 `plugin list` 确认，当前 attestation 为 `unknown` 而非旧包的 `not-attested`。完整性与 D0、synthetic Windows 外部隔离及真实无凭据 Headless 负例通过；D1–D5、D7 和真实成功模型会话仍未完成。alpha.9 面板启动轮询与手动同步同样为错误 0，并修复逐仓库同步错误被成功提示掩盖的问题。完整包哈希、配置、回归和剩余阻断见 [COMPATIBILITY](COMPATIBILITY.md) 第 11 节。
+alpha.9 已在同一实际 Desktop 和隔离 `dga-install-test` profile 通过官方 CLI 升级并由 `plugin list` 确认，当前 attestation 为 `unknown` 而非旧包的 `not-attested`。完整性与 D0、synthetic Windows 外部隔离及真实无凭据 Headless 负例通过；D1–D5、D7 和真实成功模型会话仍未完成。alpha.9 面板启动轮询与手动同步同样为错误 0，并修复逐仓库同步错误被成功提示掩盖的问题。随后经维护者授权创建真实测试 Issue `#1`，自动轮询使其进入 `pending` 队列；通过面板接受后只生成 `planned` 任务 `t-mxzvw3ac-a2667ae5`，attempts 为 0、无待审批，远端 Issue 保持 OPEN 且无评论。真实忽略未单独执行。完整包哈希、配置、回归和剩余阻断见 [COMPATIBILITY](COMPATIBILITY.md) 第 11 节。
 
 ## 2. 运行时变体与准入
 

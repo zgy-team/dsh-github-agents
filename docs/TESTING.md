@@ -13,7 +13,7 @@
 | `DGA_RUNTIME_MANIFEST="T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json" DGA_TEST_PROFILE_HOME="T:/Github/dsh-plugins/dsh-github-agents/.attic/install-test/m4-repair-01/home" npm test` | 0 | 114 / 0 / 13（共 127） | 12 个显式隔离项及 1 个无凭据负例在默认全量入口中按设计跳过；它们分别由独立命令实际执行并通过，不把跳过计为通过 |
 | `npm run test:isolation` | 0 | 12 / 0 / 0 | 真实独立 Windows 用户、ACL、IPv4 网络、进程可见性、Job Object 整树停止、取消、watchdog、固定 commandId、helper 恢复与 `.cmd` EINVAL；证据为 `C:/ProgramData/dsh-github-agents/isolation-tests/run-tx4mYF/evidence.json` |
 
-真实 Headless 负例证据为 `C:/ProgramData/dsh-github-agents/headless-negative/run-KMFnmk/evidence.json`。静态 runtime identity 的完整 RFC 8785 JCS 正文与 SHA-256 已独立重算匹配；最终 fingerprint、isolation revision 和 helper 摘要见兼容性文档。真实模型、完整成功 Headless 会话、真实 Worker source-only 修改、fresh gate、非空真实 Issue 接受/忽略及 GitHub 写入仍未验收。token/cost 均为 `unknown`。
+真实 Headless 负例证据为 `C:/ProgramData/dsh-github-agents/headless-negative/run-KMFnmk/evidence.json`。静态 runtime identity 的完整 RFC 8785 JCS 正文与 SHA-256 已独立重算匹配；最终 fingerprint、isolation revision 和 helper 摘要见兼容性文档。真实 Issue `#1` 已由自动轮询进入审核队列，并通过实际 Desktop 接受为 `planned` 任务 `t-mxzvw3ac-a2667ae5`；attempts 为 0、无待审批，远端保持 OPEN 且无评论。真实忽略流程仍为 `not-run`。真实模型、完整成功 Headless 会话、真实 Worker source-only 修改、fresh gate 及 GitHub 发布写入仍未验收。token/cost 均为 `unknown`。
 
 测试实现使用 Node 内置 test；CLI/adapter 测试使用真实注册/调用入口或明确标注的注入执行器。注入执行器只验证业务契约，不冒充真实 DSH、OS 隔离或 GitHub 验收。
 
