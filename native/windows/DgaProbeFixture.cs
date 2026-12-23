@@ -49,7 +49,7 @@ internal static class DgaProbeFixture
                     Console.WriteLine("write-allowed");
                     return 0;
                 case "network":
-                    return Network(Int32.Parse(args[1]));
+                    return Network(Int32.Parse(args[1]), args.Length > 2 ? args[2] : "127.0.0.1");
                 case "process-open":
                     return Open(args[1]);
                 case "environment":
@@ -113,11 +113,11 @@ internal static class DgaProbeFixture
         return 0;
     }
 
-    private static int Network(int port)
+    private static int Network(int port, string host)
     {
         using (TcpClient client = new TcpClient())
         {
-            IAsyncResult pending = client.BeginConnect("127.0.0.1", port, null, null);
+            IAsyncResult pending = client.BeginConnect(host, port, null, null);
             if (!pending.AsyncWaitHandle.WaitOne(3000))
             {
                 Console.WriteLine("network-timeout");

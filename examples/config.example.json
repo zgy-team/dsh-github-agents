@@ -9,6 +9,12 @@
     "leaseMs": 120000,
     "heartbeatMs": 15000
   },
+  "issueIntake": {
+    "enabled": false,
+    "mode": "review",
+    "intervalMs": 60000,
+    "limit": 100
+  },
   "runtime": {
     "mode": "purge-compatible",
     "requireTrusted": true,

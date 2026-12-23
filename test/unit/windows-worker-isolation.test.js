@@ -11,7 +11,7 @@ import { privateWorkerEnvironment } from '../../lib/security/windows-environment
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 
-async function fixture(t, { omitResponse = false, omitDisposeResponse = false, failed = false, preparing = false, artifactLink = false } = {}) {
+async function fixture(t, { omitResponse = false, omitDisposeResponse = false, failed = false, preparing = false, artifactLink = false, failedBeforeLaunch = false } = {}) {
   await mkdir(path.join(projectRoot, '.attic', 'unit'), { recursive: true });
   const base = await mkdtemp(path.join(projectRoot, '.attic', 'unit', 'isolation-adapter-'));
   t.after(() => rm(base, { recursive: true, force: true }));
@@ -40,12 +40,12 @@ async function fixture(t, { omitResponse = false, omitDisposeResponse = false, f
         const state = {
           WorkerId: input.WorkerId,
           UserName: 'synthetic-user',
-          UserSid: 'S-1-5-21-0-0-0-1000',
+          UserSid: failedBeforeLaunch ? null : 'S-1-5-21-0-0-0-1000',
           JobName: 'synthetic-job',
-          State: failed ? 'reconcile' : preparing ? 'preparing' : 'stopped',
-          ProcessId: preparing ? 0 : 4343,
-          ExitCode: failed || preparing ? null : 0,
-          StartedAt: preparing ? null : '2026-12-04T00:00:00.000Z',
+          State: failedBeforeLaunch ? 'failed' : failed ? 'reconcile' : preparing ? 'preparing' : 'stopped',
+          ProcessId: preparing || failedBeforeLaunch ? 0 : 4343,
+          ExitCode: failed || preparing || failedBeforeLaunch ? null : 0,
+          StartedAt: preparing || failedBeforeLaunch ? null : '2026-12-04T00:00:00.000Z',
           TreeStopped: !failed && !preparing,
           NetworkRuleNames: ['out', 'in', 'wfp:1', 'wfp:2', 'wfp:3', 'wfp:4'],
           NetworkPolicy: 'deny',
@@ -53,9 +53,9 @@ async function fixture(t, { omitResponse = false, omitDisposeResponse = false, f
           DescendantsAtExit: [],
           RemainingProcessIds: [],
           IsolationRevision: 'windows-user-wfp-firewall-job-v2',
-          Error: failed ? 'synthetic failure' : null,
+          Error: failedBeforeLaunch ? 'synthetic account creation failed' : failed ? 'synthetic failure' : null,
         };
-        if (operation === 'run') {
+        if (operation === 'run' && !failedBeforeLaunch) {
           await mkdir(path.join(input.Root, 'logs'), { recursive: true });
           await writeFile(input.StdoutPath, 'synthetic output');
           if (artifactLink) {
@@ -65,6 +65,8 @@ async function fixture(t, { omitResponse = false, omitDisposeResponse = false, f
             await symlink(target, input.StdoutPath);
           }
           await writeFile(input.StderrPath, '');
+        }
+        if (operation === 'run') {
           await writeFile(input.StatePath, JSON.stringify(state));
           if (omitResponse) {
             child.emit('close', 1, null);
@@ -157,6 +159,18 @@ test('native reconcile state is retained and never converted to exit zero', { sk
   assert.equal(result.error, 'synthetic failure');
 });
 
+test('native account-creation failure is preserved without reading a missing worker root', { skip: process.platform !== 'win32' }, async (t) => {
+  const { worker, request } = await fixture(t, { failedBeforeLaunch: true });
+  const result = await worker.run(request);
+  assert.equal(result.state, 'failed');
+  assert.equal(result.error, 'synthetic account creation failed');
+  assert.equal(result.process.exitCode, null);
+  assert.equal(result.outputCollected, false);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stopEvidence.treeStopped, true);
+  assert.equal((await worker.dispose()).state, 'disposed');
+});
+
 test('missing helper response preserves state and requests real reconciliation', { skip: process.platform !== 'win32' }, async (t) => {
   const { worker, request } = await fixture(t, { omitResponse: true });
   await assert.rejects(() => worker.run(request), (error) => {
@@ -192,6 +206,14 @@ test('controller refuses a worker output symlink instead of collecting its targe
     assert.equal(String(error.message).includes('synthetic outside worker output'), false);
     return true;
   });
+  assert.equal(isolation.workers.get(worker.workerId).lastResult, null);
+});
+
+test('native helper replacement is rejected before any process invocation', { skip: process.platform !== 'win32' }, async (t) => {
+  const { isolation, worker, request, helperPath, calls } = await fixture(t);
+  await writeFile(helperPath, 'changed helper');
+  await assert.rejects(() => worker.run(request), { code: 'blocked_isolation_integrity' });
+  assert.equal(calls.length, 0);
   assert.equal(isolation.workers.get(worker.workerId).lastResult, null);
 });
 

@@ -38,6 +38,8 @@ async function fixture(t) {
   await writeFile(path.join(installRoot, files.profile), '- id: tool-web\n  disabled: true\n');
   await writeFile(path.join(installRoot, files.overlay), '- insert: []\n');
   await writeFile(path.join(installRoot, files.plugin), JSON.stringify({ name: 'headless', version: '0.2.2-rc.5' }));
+  const helperPath = path.join(root, 'dga-worker-native.exe');
+  await writeFile(helperPath, 'synthetic native helper');
   const reference = (file, base) => ({
     ...(base ? { base } : {}),
     path: file,
@@ -49,9 +51,13 @@ async function fixture(t) {
     installRoot: await realpath(installRoot),
     baselineId: 'synthetic-reviewed-fixture',
     versions: { dsh: '0.2.2-rc.5', desktop: '0.2.2-rc.5', node: 'v24.21.0', electron: '44.7.0' },
-    launcher: { contractRevision: 'windows-direct-v1', executable: reference(files.executable), cliEntry: reference(files.cliEntry) },
+    launcher: { contractRevision: 'windows-direct-v2', executable: reference(files.executable), cliEntry: reference(files.cliEntry) },
     versionFiles: { desktop: reference(files.desktop), dsh: reference(files.dsh) },
     securityFiles: [reference(files.critical)],
+    isolation: {
+      backend: 'windows-user-wfp-firewall-job',
+      nativeHelper: { base: 'controller', path: helperPath, sha256: createHash('sha256').update('synthetic native helper').digest('hex') },
+    },
     profiles: [{ name: 'dga-dev', manifest: reference(files.profile), overlays: [reference(files.overlay)] }],
     plugins: [{ name: 'headless', version: '0.2.2-rc.5', manifest: reference(files.plugin) }],
     patches: [{ id: 'dsh-purge', files: [reference(files.critical)] }],
@@ -59,7 +65,7 @@ async function fixture(t) {
   };
   const manifestPath = path.join(root, 'runtime.json');
   await writeFile(manifestPath, JSON.stringify(manifest));
-  return { root, installRoot, manifest, manifestPath, files };
+  return { root, installRoot, manifest, manifestPath, files, helperPath };
 }
 
 function requireBytes(root, file) {
@@ -83,7 +89,7 @@ test('identity keeps a complete stable JCS body and SHA-256 fingerprint', async 
   assert.equal(first.modeMismatch, false);
   assert.equal(first.runtimeMode, undefined);
   assert.equal(first.identity.runtimeMode, 'purge-compatible');
-  assert.equal(first.identity.launcher.contractRevision, 'windows-direct-v1');
+  assert.equal(first.identity.launcher.contractRevision, 'windows-direct-v2');
   assert.equal(first.identity.profiles[0].name, 'dga-dev');
   assert.equal(first.identity.plugins[0].name, 'headless');
   assert.equal(first.identity.patches[0].id, 'dsh-purge');
@@ -135,6 +141,17 @@ test('purge markers cannot be declared as upstream or satisfy a mismatched confi
   assert.equal(notDetected.modeMismatch, false);
   assert.equal(notDetected.integrityMatches, true);
   assert.equal(notDetected.detectedRuntimeMode, 'upstream');
+});
+
+test('native helper mutation changes identity and fails integrity', async (t) => {
+  const value = await fixture(t);
+  const before = await collect(value);
+  assert.equal(before.identity.isolation.nativeHelper.sha256, createHash('sha256').update('synthetic native helper').digest('hex'));
+  await writeFile(value.helperPath, 'replaced helper');
+  const after = await collect(value);
+  assert.notEqual(after.fingerprint, before.fingerprint);
+  assert.equal(after.integrityMatches, false);
+  assert.equal(after.mismatches[0].path, value.helperPath);
 });
 
 test('a symlinked security file cannot escape its declared root', async (t) => {

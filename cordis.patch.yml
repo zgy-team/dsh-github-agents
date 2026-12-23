@@ -5,3 +5,5 @@
         manifestPath: !!js "process.env.DGA_RUNTIME_MANIFEST ?? ''"
         configPath: !!js "process.env.DGA_RUNTIME_CONFIG ?? null"
         evidencePath: !!js "process.env.DGA_ISOLATION_EVIDENCE ?? null"
+        controllerConfigPath: !!js "process.env.DGA_CONTROLLER_CONFIG ?? null"
+        dbPath: !!js "process.env.DGA_CONTROLLER_DB ?? null"

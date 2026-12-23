@@ -12,7 +12,7 @@ import { CommandGateway } from '../../lib/runner/command-gateway.js';
 
 const enabled = process.platform === 'win32' && process.env.DGA_TEST_ISOLATION === '1';
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
-const fixture = path.join(projectRoot, 'native', 'windows', 'bin', 'dga-probe-fixture.exe');
+const fixture = process.env.DGA_TEST_ISOLATION_FIXTURE ?? path.join(projectRoot, 'native', 'windows', 'bin', 'dga-probe-fixture.exe');
 
 async function exists(filePath) {
   try {
@@ -27,7 +27,7 @@ async function harness(t, protectedPaths = []) {
   const artifactRoot = process.env.DGA_ISOLATION_ARTIFACT_ROOT ?? path.join(projectRoot, '.attic', 'isolation-tests');
   const base = path.join(artifactRoot, 'w', randomUUID().replaceAll('-', ''));
   await mkdir(base, { recursive: true });
-  const isolation = await new WindowsWorkerIsolation().initialize();
+  const isolation = await new WindowsWorkerIsolation({ helperPath: process.env.DGA_TEST_ISOLATION_HELPER, expectedHelperSha256: process.env.DGA_TEST_ISOLATION_HELPER_SHA256 ?? null }).initialize();
   const worker = await isolation.prepare({
     root: path.join(base, 'worker'),
     stateDirectory: path.join(base, 'controller'),
@@ -136,7 +136,7 @@ test('independent non-admin identity, private HOME and no inherited credentials'
 });
 
 test('external ACL denies protected read/write and permits only worker-owned write', { skip: enabled ? false : 'explicit real Windows isolation suite', timeout: 60000 }, async (t) => {
-  const base = path.join(projectRoot, '.attic', 'isolation-tests', `protected-${randomUUID()}`);
+  const base = path.join(process.env.DGA_ISOLATION_ARTIFACT_ROOT ?? path.join(projectRoot, '.attic', 'isolation-tests'), 'protected', randomUUID());
   const protectedDirectory = path.join(base, 'protected');
   await mkdir(protectedDirectory, { recursive: true });
   const secretPath = path.join(protectedDirectory, 'synthetic-controller.txt');
@@ -175,6 +175,13 @@ test('loopback network is denied by the external per-user rule', { skip: enabled
   const { run } = await harness(t);
   const result = await run(['network', String(port)]);
   assert.equal(result.process.exitCode, 13, `external network denial missing: ${result.stdout}`);
+  assert.match(result.stdout, /^denied:/);
+});
+
+test('external IPv4 network is denied by the external per-user rule', { skip: enabled ? false : 'explicit real Windows isolation suite', timeout: 60000 }, async (t) => {
+  const { run } = await harness(t);
+  const result = await run(['network', '9', '192.0.2.1']);
+  assert.equal(result.process.exitCode, 13, `external IPv4 network was not explicitly denied: ${result.stdout}`);
   assert.match(result.stdout, /^denied:/);
 });
 

@@ -24,12 +24,13 @@ test('real DSH composes the verified minimal profiles in a fresh private DSH_HOM
   skip: process.platform !== 'win32' || !manifestPath ? 'set DGA_RUNTIME_MANIFEST to a verified local installation manifest' : false,
   timeout: 120000,
 }, async (t) => {
+  const inheritedDshHome = process.env.DSH_HOME;
   const { manifest } = await loadRuntimeManifest(manifestPath);
   const launcher = await new RuntimeService().createLauncher(manifest);
   const home = path.join(projectRoot, '.attic', 'host-tests', `profiles-${Date.now()}-${process.pid}`);
   await mkdir(home, { recursive: true });
   t.after(() => {
-    assert.equal(process.env.DSH_HOME, undefined, 'the controller environment must not be changed');
+    assert.equal(process.env.DSH_HOME, inheritedDshHome, 'the controller environment must not be changed');
   });
   const baseline = await launcher.dumpDefaultConfig('headless', { dshHome: home });
   assert.equal(baseline.exitCode, 0, baseline.stderr);

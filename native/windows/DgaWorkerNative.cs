@@ -437,6 +437,9 @@ internal static class DgaWorkerNative
 
     private static string WorkerUserName(Guid workerId)
     {
+        // Local SAM account names are limited to 20 characters. Keep the full
+        // worker ID in the state, job and WFP rule names, while using a shorter
+        // display/account name.
         return "dga-" + workerId.ToString("N").Substring(0, 16);
     }
 
@@ -451,7 +454,12 @@ internal static class DgaWorkerNative
         info.Flags = 0x0001 | 0x10000;
         uint parameterError;
         int result = NetUserAdd(null, 1, ref info, out parameterError);
-        if (result != 0) throw new Win32Exception(result, "NetUserAdd failed; parameter " + parameterError);
+        if (result != 0)
+        {
+            WindowsIdentity identity = WindowsIdentity.GetCurrent();
+            bool elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            throw new Win32Exception(result, "NetUserAdd failed: error " + result + ", parameter " + parameterError + ", user " + identity.Name + ", elevated " + elevated);
+        }
         return name;
     }
 

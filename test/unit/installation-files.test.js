@@ -68,6 +68,8 @@ async function fixture(t) {
   await writeFile(path.join(installRoot, 'resources', 'app.asar'), archive);
   await writeFile(path.join(installRoot, 'desktop.exe'), 'synthetic executable');
   const reference = (name) => ({ path: `resources/app.asar/${name}`, sha256: digest(files[name]) });
+  const helperPath = path.join(root, 'synthetic-helper.exe');
+  await writeFile(helperPath, 'synthetic helper');
   const manifest = {
     schemaVersion: 1,
     runtimeMode: 'purge-compatible',
@@ -75,12 +77,16 @@ async function fixture(t) {
     baselineId: 'synthetic-asar',
     versions: { dsh: '1.2.3', desktop: '1.2.3', node: 'v24.21.0', electron: '44.7.0' },
     launcher: {
-      contractRevision: 'windows-direct-v1',
+      contractRevision: 'windows-direct-v2',
       executable: { path: 'desktop.exe', sha256: digest('synthetic executable') },
       cliEntry: reference('dsh/cli.js'),
     },
     versionFiles: { desktop: reference('package.json'), dsh: reference('dsh/package.json') },
     securityFiles: [reference('dsh/critical.txt')],
+    isolation: {
+      backend: 'windows-user-wfp-firewall-job',
+      nativeHelper: { base: 'controller', path: helperPath, sha256: digest('synthetic helper') },
+    },
     profiles: [], plugins: [], patches: [], purgeMarkers: [{ file: reference('dsh/critical.txt'), text: 'dsh-purge' }],
   };
   const manifestPath = path.join(root, 'runtime.json');

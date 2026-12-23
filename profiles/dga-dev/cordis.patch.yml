@@ -28,6 +28,8 @@
   disabled: true
 - id: tool-pwsh
   disabled: true
+- id: permission
+  disabled: true
 - id: shell-env
   disabled: true
 - id: subagent
@@ -75,6 +77,8 @@
 - id: skill-filesystem
   disabled: true
 - id: tool-skill
+  disabled: true
+- id: upstream-skills
   disabled: true
 - id: web
   disabled: true

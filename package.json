@@ -1,26 +1,41 @@
 {
   "name": "@zgy-team/dsh-github-agents",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.9",
   "private": true,
-  "description": "Fail-closed DSH runtime control for the dsh-github-agents controller",
+  "description": "Fail-closed DSH control plane with a maintainer-approved GitHub collaboration controller and web panel",
   "type": "module",
   "main": "./index.js",
   "files": [
     "bin/",
     "lib/",
     "index.js",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "native/windows/DgaWorkerNative.cs",
+    "native/windows/DgaProbeFixture.cs",
+    "native/windows/bin/dga-worker-native.exe",
+    "profiles/",
+    "scripts/build-native.mjs"
   ],
   "dsh": {
     "manifestVersion": 1,
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ],
+      "platform": "web"
+    },
     "bundle": {
       "patch": "./cordis.patch.yml",
-      "platforms": ["win32"]
+      "platforms": [
+        "win32"
+      ]
     }
   },
   "engines": {
     "node": ">=24.9.0",
-    "dsh": "0.3.0-rc.2"
+    "dsh": "0.3.0-rc.2 || 0.3.0-rc.4"
   },
   "scripts": {
     "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
@@ -32,6 +47,7 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
     "./security/jcs": "./lib/security/jcs.js",

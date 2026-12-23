@@ -18,6 +18,7 @@ async function manifestFixture(t) {
   const reference = async (filePath) => ({ path: path.basename(filePath), sha256: createHash('sha256').update(await import('node:fs/promises').then(({ readFile }) => readFile(filePath))).digest('hex') });
   const manifest = {
     installRoot,
+    runtimeMode: 'upstream',
     launcher: { executable: await reference(executable), cliEntry: await reference(cliEntry) },
     profiles: [{ name: 'headless' }, { name: 'dga-dev' }],
   };
@@ -80,4 +81,28 @@ test('headless task is stdin only and profile/argv injection is rejected', { ski
   assert.deepEqual(request.argv.slice(-6), ['--permission-mode', 'workspace-write', '--approval-policy', 'never', '--json', '-']);
   await assert.rejects(() => launcher.runHeadless({ profile: 'dga-dev --help', task, cwd: fixture.installRoot, workerLauncher: { run: async () => ({}) } }), { code: 'argv_injection_rejected' });
   await assert.rejects(() => launcher.runHeadless({ profile: 'unknown', task, cwd: fixture.installRoot, workerLauncher: { run: async () => ({}) } }), { code: 'profile_not_approved' });
+});
+
+test('purge-compatible Headless does not require internal permission services', { skip: process.platform !== 'win32' }, async (t) => {
+  const fixture = await manifestFixture(t);
+  fixture.manifest.runtimeMode = 'purge-compatible';
+  const launcher = await WindowsDirectLauncher.fromManifest(fixture.manifest, { spawnImpl: fakeSpawn([]) });
+  let request;
+  await launcher.runHeadless({
+    profile: 'dga-dev', task: 'synthetic task', cwd: fixture.installRoot,
+    workerLauncher: { run: async (value) => { request = value; return { exitCode: 0 }; } },
+  });
+  assert.equal(launcher.runtimeMode, 'purge-compatible');
+  assert.deepEqual(request.argv, [...launcher.baseArgv, '--profile', 'dga-dev', '--json', '-']);
+  assert.equal(request.argv.includes('--permission-mode'), false);
+  assert.equal(request.argv.includes('--approval-policy'), false);
+  await assert.rejects(() => WindowsDirectLauncher.fromManifest(fixture.manifest, { runtimeMode: 'upstream' }), { code: 'invalid_launcher_manifest' });
+});
+
+test('launcher rejects a missing or unsupported runtime mode', { skip: process.platform !== 'win32' }, async (t) => {
+  const fixture = await manifestFixture(t);
+  delete fixture.manifest.runtimeMode;
+  await assert.rejects(() => WindowsDirectLauncher.fromManifest(fixture.manifest), { code: 'invalid_launcher_manifest' });
+  fixture.manifest.runtimeMode = 'full-access';
+  await assert.rejects(() => WindowsDirectLauncher.fromManifest(fixture.manifest), { code: 'invalid_launcher_manifest' });
 });
