@@ -4,7 +4,7 @@
 
 独立项目、单机多仓库、可审查任务。运行时唯一任务账本为本地 SQLite；GitHub 是 Issue/PR 与远端 Git 状态的权威；DSH 是 Agent Session 与模型运行的权威；**只有控制器持有的干净 Git checkout/object database 是候选提交的权威**；worker 文件、报告和事件均不可信。跨系统无事务，用可重入 saga、对账与人工恢复处理副作用，不宣称 exactly once。
 
-MVP 不包含自动合并/关闭、组织级公网 webhook、跨机器调度、复杂团队编辑同一工作区或调用 Codex。仅处理明确授权的单个 Issue。Node ESM；SQLite 优先评估 `node:sqlite`，按实际 Node 版本验证；CLI/控制器与宿主 adapter 分开测试。
+MVP 不包含自动合并、组织级公网 webhook、跨机器调度、复杂团队编辑同一工作区或调用 Codex。仅处理明确授权的单个 Issue；关闭 Issue 只通过单独人工批准，或在配置允许时登记预批准并由受信控制器在人工批准合并确认后消费。Node ESM；SQLite 使用 `node:sqlite`，按实际 Node 版本验证；CLI/控制器与宿主 adapter 分开测试。
 
 三个前置边界不可省略：
 
@@ -36,7 +36,7 @@ flowchart TD
     E --> S
 ```
 
-控制器初期是本地 CLI 进程，通过隔离 adapter 的 `ProcessFactory` 启动 Headless。当前最小 DSH 插件入口仅是控制面适配器，复用同一 `RuntimeService`；不拥有第二套状态源或 scheduler。任务执行、面板和发布能力尚未接入；如需守护进程，明确 IPC 鉴权和生命周期，避免 GUI 重载启动两个 scheduler。
+控制器初期是本地 CLI 进程，通过隔离 adapter 的 `ProcessFactory` 启动 Headless。DSH 插件入口复用同一 `RuntimeService` 与唯一 `TaskService`，不再拥有第二套状态源或 scheduler：在 Windows 且提供受信 `manifestPath` 时装配 `WindowsHeadlessWorkerRunner` 和 `WindowsFreshGateRunner`，并在 `scheduler.autoClaim=true` 时运行周期 ticker；GitHub 适配器复用同一人工审批、effect intent 与回执账本。独立 `bin/dga.mjs task ...` 暂未注入这些运行器或运行准入。如需守护进程，明确 IPC 鉴权和生命周期，避免 GUI 重载启动两个 scheduler。
 
 Worker 与 controller 不共享凭据、HOME、可写 Git metadata 或任意本机路径。模型与测试产生的结果均为不可信输入。隔离环境外的模型代理（如需要）只暴露冻结 route 和额度，不暴露通用凭据或任意代理能力。
 
@@ -132,7 +132,7 @@ Scheduler 每任务/仓库锁、SQLite CAS 领取、fencing 和 heartbeat。leas
 - ADR-001：Headless 子进程仍是首选 runner，但必须位于外部隔离环境内。
 - ADR-002：先使用受信控制器已有的 `gh`，后续可换 GitHub App；业务不依赖具体凭据实现。
 - ADR-003：默认“控制器干净 clone + worker source-only export”；独立 worker clone 和 worktree 都不是安全边界。可信 worktree 留后期。
-- ADR-004：PR 人工合并，绝不自动关闭 Issue。
+- ADR-004：PR 必须由维护者单独批准合并，禁止自动合并；Issue 关闭必须单独人工批准，或由维护者在 `publish.autoClose=true` 时提前登记预批准，且仅在控制器确认人工批准合并成功后消费，绝不在 PR 仍开放或合并未确认时自动关闭。
 - ADR-005：upstream 的 DSH sandbox/approval 只做纵深防御；purge-compatible 将它们视为 unavailable。运行时身份/mode、外部读取/网络隔离和进程终止是独立验收项。
 - ADR-006：worker/reviewer 命令结果是证据线索；发布所需 gate 由控制器按 commandId 在 fresh 环境执行。
 - ADR-007：Windows launcher 直接启动经校验的 executable/CLI entry，禁止默认退回 shell 拼接。

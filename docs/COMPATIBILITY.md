@@ -133,7 +133,7 @@ Windows runner 不能直接假定 `spawn('dsh', argv, { shell:false })` 可用�
 | Cordis 注入、非 trusted attestation、dispose 后拒绝新调用 | 通过 |
 | 安装副本经真实 DSH profile 加载、HMR ready、释放服务 | 通过；退出 0，最终 stderr 为空 |
 | 本文件两项宿主测试 | 2 通过、0 失败、0 跳过 |
-| 完整 `npm test`（提供本机 manifest 和隔离测试 HOME） | 63 项：51 通过、0 失败、12 跳过 |
+| 完整 `npm test`（提供本机 manifest 和隔离测试 HOME） | 63 项：51 通过、0 失败、12 跳过（本机控制面阶段的记录；当前全量结果见第 11 节） |
 
 12 个跳过项是未显式启用的 Windows 隔离套件和无凭据真实 Headless 负例，不能记为通过。加载验证没有启动 Headless session、发送 prompt 或调用模型；真实任务、会话恢复、面板、插件卸载/升级/回滚仍未验收。
 
@@ -188,6 +188,134 @@ plugin --profile desktop add <npm-tgz> --offline --ignore-scripts --config.store
 | profile 绑定 | 13 个插件 manifest、21 个 overlay、17 个安全关键文件 |
 | token / cost | `unknown` / `unknown` |
 
-完整回归命令为 `DGA_RUNTIME_MANIFEST=<本机验证清单> DGA_TEST_PROFILE_HOME=<隔离测试HOME> npm test`，退出 0，共 63 项：51 通过、0 失败、12 跳过；跳过项不计通过。普通 Desktop 未提供 manifest 的配置状态不是回归失败，也不代表隔离或模型能力已通过。
+当时完整回归命令为 `DGA_RUNTIME_MANIFEST=<本机验证清单> DGA_TEST_PROFILE_HOME=<隔离测试HOME> npm test`，退出 0，共 63 项：51 通过、0 失败、12 跳过；跳过项不计通过。当前结果见第 11 节。普通 Desktop 未提供 manifest 的配置状态不是回归失败，也不代表隔离或模型能力已通过。
 
-安装前配置备份位于 `.attic/local-install/desktop-ZlFGzg/backup/`，原始清单与哈希见同目录 `pre-install.json`。回滚未实测；如需回滚，先正常退出 Desktop，再通过官方 remove 和受控恢复处理，不能直接覆盖运行中的 profile。M0 尚未退出，真实任务、模型会话、完整 Headless/NDJSON、面板、自动 merge/close 和发布能力仍未验收或不可用。
+安装前配置备份位于 `.attic/local-install/desktop-ZlFGzg/backup/`，原始清单与哈希见同目录 `pre-install.json`。回滚未实测；如需回滚，先正常退出 Desktop，再通过官方 remove 和受控恢复处理，不能直接覆盖运行中的 profile。本节所述 M0、面板和包状态是历史记录；当前代码能力与实机状态见第 11 节。
+
+## 9. 2026-12-18 控制器、Worker、GitHub 适配与调度补齐后的状态
+
+本节是历史记录；其中 `NetUserAdd` 错误 5、隔离未通过和最新包未安装等结论已被后续复验更新，当前结果以第 11 节为准。本节不把任何真实远端或真实模型操作视为已验收。
+
+### 已实现并经过回归的本地能力
+
+- DSH 插件仍在 Windows 且提供受信 `manifestPath` 时注入唯一 `TaskService`（`ctx.get('dgaController')`）与 `WindowsHeadlessWorkerRunner`、`WindowsFreshGateRunner`；同一 SQLite 账本记录任务、审批、检查、评审、效果、配置 revision 与 restore 事件。
+- Worker 编排链路：source-only 导出基线、固定命令网关、`WindowsWorkerIsolation` 独立用户/WFP/Job 辅助程序接线、Headless stdin 任务、停止与整树证据采集、控制器冻结 candidate、失败/取消/隔离未释放时保留真实状态。对应回归使用真实本地 Git 仓库和注入的 Worker Launcher/命令端口；真实模型会话未执行。原生隔离辅助程序可在本机编译，但显式隔离套件在本机被 `NetUserAdd` 错误 5 阻断（见下），因此不能把这条编排回归当作真实 OS 隔离已通过的证明。
+- `scheduler.autoClaim` 由配置驱动周期 ticker 或 `task tick` 驱动，遵守并发、同仓库限额、租约和审批预算；不会自动创建审批。`scheduler.autoClaim` 默认 `false`。
+- `GhGitHubAdapter` 用固定 argv 调用本机 `git`/`gh`，校验 origin、远端 head 或 PR 回执，无 shell、无 `--force`/`--admin`。受信 CLI 与面板写操作只有在任务状态、人工批准 actor、config revision、candidate SHA、修复后的 fresh gate（`create_pr`/`merge`）和独立批准评审全部满足时才执行 push、创建 PR、提交 PR 评审、合并或创建 revert PR。失败/未知远端结果进入明确的拒绝、`reconciling` 或可恢复错误，不盲目重试。
+- 受控关闭 Issue：默认 `publish.autoClose=false`。合并后需单独人工批准 `close_issue`；开启 `autoClose` 时只允许在 `pr_open` 阶段登记同一 actor/candidate/分支/Issue 的未消费预批准，且只有在人工批准合并成功并确认远端 merge SHA 后才消费；`publish.autoMerge` 固定且仅支持 `false`。
+- DSH Web 面板（`lib/client.js` + 同源 owner-authenticated `GET/POST /api/dga`）展示状态、阻塞项、任务、审批与配置，支持任务创建、批准/拒绝/执行/取消/回滚、运行权威 fresh gate、提交 PR 评审和受控关闭；写接口要求同源 CSRF nonce、JSON Content-Type 与 256 KiB 上限。该轮面板只通过 VM 模块加载和接口回归，当时最新客户端尚未安装到 Desktop 做界面实测；后续 alpha.5 的实测范围见第 10 节。
+
+### 本轮本机实际验证
+
+命令：
+
+```powershell
+$env:DGA_RUNTIME_MANIFEST = 'T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json'
+$env:DGA_TEST_PROFILE_HOME = 'T:/Github/dsh-plugins/dsh-github-agents/.attic/install-test/m4-repair-01/home'
+npm test
+```
+
+实际结果（退出码 0）：共 106 项，94 通过，0 失败，0 取消，12 跳过，耗时约 12.7 秒。宿主测试真实通过：Cordis 注入与 fail-closed attestation/dispose、已安装 bundle 经真实 DSH profile 加载与释放、全新私有 DSH_HOME 下的最小 profile 组合、可执行文件/CLI/版本/身份与默认拒绝；独立 CLI 回归在本机存在 `runtime.local.json` 时通过（通过 `--manifest` 建立 admission、在面板快照与服务间传递审批绑定、装配真实 Worker 端口并在未信任时返回 `runtime_not_trusted` 而非 `worker_unavailable`，缺少该本机清单时显式跳过）。跳过项为 10 个显式 Windows 隔离套件（需 `DGA_TEST_ISOLATION=1` 和原生辅助程序）、1 个无凭据真实 Headless 负例和 1 个依赖真实模型会话的 Headless 探针；跳过不计通过。
+
+另显式运行 `npm run test:isolation`（退出码 1）：11 项中 1 通过、10 失败；辅助程序以 `CHINAMI-5L2AH8O\Administrator`、`elevated True` 运行，但创建一次性本地用户时返回 `Win32Exception: NetUserAdd failed: error 5, parameter 0`，因此没有生成真实隔离 Worker 证据。同一主机上提权 PowerShell 的 `New-LocalUser` 与 `Add-Type` 等价 `NetUserAdd` 探针均成功，独立编译的本地 exe 探针同样返回 5；辅助程序内追加的 PowerShell 创建回退也被同样拒绝（`AccessDeniedException`），已完整撤回、未留在实现中。问题表现为自定义辅助程序路径受本机环境限制，而不是控制器完整性校验失败。本轮只把原生辅助程序的错误信息补充为包含 Win32 错误码、参数错误、当前身份和提权状态，并从源码重建二进制；没有放宽隔离断言或伪造通过结果。该环境阻断解决前，10 个显式隔离用例仍记为未通过/未验证。
+
+### 仍不可用或未验收
+
+- 该轮普通 Desktop 进程没有受信 `DGA_RUNTIME_MANIFEST` 时是 `configured:false` 的预期 fail-closed 状态；当时 runtime attestation 为 `unknown`，候选指纹未被接受，D1–D7 与外部隔离证据未完成，因此真实 Worker、候选生成、GitHub 写入和自动关闭不满足可信运行前提。没有为测试放宽完整性校验、接受新指纹或注入假隔离证据；当前已复验范围见第 11 节。
+- 独立 `bin/dga.mjs task ... --manifest runtime.local.json [--evidence probes.json]` 会先用 `RuntimeService` 构建运行准入，并在 Windows 注入 `WindowsHeadlessWorkerRunner`；`fresh-gate` 与 `dashboard` 还会注入 `WindowsFreshGateRunner`。未提供 `--manifest` 或准入 attestation 抛错时仍 fail-closed 并以 `runtime_admission_not_trusted`/`runtime_not_trusted` 拒绝执行，不会误报 `worker_unavailable`。本机准入仍为 `unknown`（D1–D7 `not-run`、隔离证据未验证、指纹未接受），因此独立 CLI 同样不会运行真实 Worker，也不能把 CLI 测试通过当成 M0 通过。
+- 该轮真实模型 headless 会话、真实 GitHub 远端写入/评审/合并/关闭/回滚端到端、完整 D0–D7 探针、最新面板 Desktop 实测、更新包安装以及真实 M0 trusted 准入当时均未完成。后续 alpha.5 只补验了面板和空队列的自动/手动 Issue 同步，见第 10 节；alpha.9 已补验最终面板、安装、外部隔离与真实无凭据负例，当前结果见第 11 节。本节的 `NetUserAdd` 错误 5 和“外部隔离尚未通过”仅为历史故障，不再是当前结论。测试中的本地 Git 仓库、注入命令端口、假 Launcher 和内存/SQLite 账本回归仍不能替代真实模型和远端端到端证明。
+- `runtime.local.json` 是本地忽略清单，本轮没有修改宿主文件、未删除/覆盖用户改动、未 force push、未创建 Git commit 或推送，也未执行真实 GitHub 写操作或真实模型请求。
+
+## 10. 2026-12-22 至 2026-12-23：Issue 收件与本机 Desktop 实测
+
+本节更新第 7–9 节中“最新面板/更新包尚未安装到 Desktop”的旧状态，只覆盖 Issue 只读收件与本地人工审核，不改变 M0、Worker 或 GitHub 写入的准入结论。
+
+### 实际包、安装与加载
+
+- 当前宿主为 DSH/Desktop `0.3.0-rc.4`，实际 Desktop profile 为 `C:\Users\Administrator\.dsh\profiles\desktop`。没有修改宿主源码或 dsh-purge。
+- 中间包 `@zgy-team/dsh-github-agents@0.1.0-alpha.4` 的 tgz SHA-256 为 `aadd6f742ca7304fe427444b8fa2bd1a17d2804d300d0bd3e138e48c3c24f93a`。它修复了真实 API 注册时序；安装后打开面板不再出现 alpha.3 的 `invalid_response: HTTP 404`。
+- 最终包为 `@zgy-team/dsh-github-agents@0.1.0-alpha.5`，文件为 `.attic/issue-intake-2026-12-22/zgy-team-dsh-github-agents-0.1.0-alpha.5.tgz`，SHA-256 为 `554b64ffc2fcd45be64900193242e9e1bc3d249323004f1509d5d9e3e972be3d`。
+- 先通过 Desktop 的“应用 → 退出”正常结束全部宿主进程，再使用真实官方入口 `resources/runtime/cli/bin/dsh.cmd plugin --profile desktop add <alpha5-tgz> --offline --ignore-scripts --config.store-dir=<现有profile store>` 安装。实际退出码 0，安装器报告从 alpha.4 升至 alpha.5；安装副本的 `package.json` 也确认为 `0.1.0-alpha.5`。
+- 安装后 `lib/app/task-service.js` 与 `bin/dga.mjs` 分别和仓库候选源码逐字节一致。既有 `dsh-ops@0.5.8` 对 rc.4 的版本不兼容警告仍存在；没有为它或其他插件添加 `allow-version`、更新或移除操作。
+- 本机配置为全局 `enabled:false`，仅对 `zgy-team/dsh-github-agents` 开启 `issueIntake.enabled:true`、`mode:review`、60 秒轮询、上限 100；`scheduler.autoClaim:false`、`allowedCommands:[]`。因此“配置未启用”指 Worker/写入总开关关闭，不表示独立 Issue 收件被关闭。
+
+### 真实面板与 GitHub 只读结果
+
+- 重新启动实际 Desktop 后，侧栏“GitHub Agents”和“ Issue 审核 ”页签可见，`DB: sqlite`；没有复现 alpha.3 的 HTTP 404。运行状态如实显示 `not-attested`，Worker、fresh gate 与 GitHub 写入均为 unavailable。
+- alpha.5 启动后的自动轮询记录为 `2026-12-23T00:57:18.314Z · 新增 0 · 更新 0 · 错误 0`。在面板以 `maintainer-local` 点击“立即同步”后显示“Issue 同步完成”，记录为 `2026-12-23T00:58:02.841Z · 新增 0 · 更新 0 · 错误 0`。
+- 同时实际执行 `gh issue list --repo zgy-team/dsh-github-agents --state open --limit 20`，退出码 0、无 Issue 行。因此本轮空队列对应真实开放 Issue 数为 0，不是 TLS 错误或空 mock 的伪成功。此前偶发 TLS handshake timeout 没有被记为通过，本轮成功也不保证未来网络永远可用。
+- 没有创建真实测试 Issue，所以“真实开放 Issue 出现在队列后由维护者接受/忽略”的实机闭环仍是 not-run。该流程有 SQLite 与 CLI/HTTP 回归，但不能把注入的 Issue 当成真实远端验收。
+- 本轮没有自动回复、模型调用、Worker 启动、任务接受/忽略或 GitHub 写入。接受只会创建 `planned` 任务，不能绕过运行准入与人工批准。
+
+### 回归、真实失败与未跑项
+
+本次 CLI 生命周期修复后的针对性命令：
+
+```sh
+node --test --test-reporter=spec "test/unit/issue-intake.test.js" "test/unit/controller-automation.test.js" "test/unit/controller-lifecycle.test.js" "test/unit/dsh-plugin.test.js"
+```
+
+退出码 0：31 通过、0 失败、0 跳过。覆盖真实本地 SQLite/CLI 子进程及宿主 adapter 契约，但不代替 OS 隔离或真实模型验收。
+
+完整单元命令 `npm run test:unit` 的真实退出码为 1：共 101 项，99 通过、2 失败、0 取消、0 跳过、0 not-run。两个失败均不是 Issue 收件回归失败：
+
+1. `test/unit/cli-controller.test.js`：fingerprint 为 `null`。真实最小调用 `node bin/dga.mjs runtime attest --manifest runtime.local.json --config <本机控制器配置>` 同样退出 1，明确报 `blocked_runtime_integrity: launcher file hash mismatch: DeepSeek Harness.exe`。没有修改清单、宿主或接受列表制造通过。
+2. `test/unit/worker-pipeline.test.js`：本机 Git 换行符转换导致期望 `base\n`、实际 `base\r\n`；不是本轮收件/API/CLI 修改引入的失败。
+
+本轮完整 `npm test`、显式隔离套件和真实 Headless 模型生命周期未重跑，保持 not-run，不能沿用第 9 节旧宿主结果。当前 manifest 的配置 mode 为 `purge-compatible`；没有生成或接受当前宿主的新 fingerprint，准入不是 `trusted`，isolation revision 为 `unassigned`。D0 因 launcher 文件完整性不匹配不能判通过，D1–D7 在当前宿主均未重新验收。内部审批/sandbox 仍不可信。
+
+### 配置、只读 CLI 与恢复边界
+
+- 嵌套部分配置现在始终合并默认值；DSH adapter 通过真实 `ctx.inject(['connection'])` 注册 owner-authenticated 路由，SQLite 默认路径不依赖连接就绪时序。
+- 无 GitHub 适配器的只读 CLI `list` / `issue-inbox` 不再自动启动调度并伪造 `github_issue_intake_unavailable`；实测 `issue-inbox` 返回 `lastPoll:null`。`lastPoll` 是当前服务进程内最近一次实际轮询，不是持久化的远端游标；Issue 行及审核状态才由 SQLite 持久化。
+- 修改前的 profile 输入备份为 `.attic/issue-intake-2026-12-22/desktop-alpha1/backup/profile-inputs.tar`，SHA-256 为 `fe6fab985a5561fc0a176716adb759f1e39339ceadb48e9fc4cbf3ad646fd4bb`。旧包仍保留在 `.attic`，但卸载、回滚和 SQLite 恢复未实测，不宣称可回滚已验收。
+- 本轮没有读取/复制真实 token、`.env`、SSH key、凭据管理器内容或其他仓库数据；没有自动 merge/close、force push、tag、release 或提交/推送。未调用真实模型，token/cost 均为 `unknown`。M0 和真实隔离 Worker 仍未通过。
+
+
+## 11. 2026-12-23：alpha.9 最终安装、隔离与 Issue 审核复验
+
+本节是当前结果，取代第 7–10 节中“最新包尚未安装”、`NetUserAdd` 错误 5 仍阻断、launcher 哈希不匹配和隔离证据 `unassigned` 等旧状态；旧节保留作故障与修复历史。本节仍不表示 M0 已退出或真实任务链已验收。
+
+### 安装包、宿主与静态身份
+
+- 最终包为 `@zgy-team/dsh-github-agents@0.1.0-alpha.9`，文件为 `.attic/alpha9-final-2026-12-23/zgy-team-dsh-github-agents-0.1.0-alpha.9.tgz`，SHA-256 为 `cfde14c80eb7d6605294a7ca7d2d3da23bfa59f76e586064e0255410ab9d36df`。包内原生 helper SHA-256 为 `483e6ab75378c5a9498dc49af072f9502e5ad337bd43054f8d56afda645022d1`。
+- 使用官方 `dsh.cmd plugin ... add <alpha9-tgz> --offline --ignore-scripts` 分别从 alpha.8 升级实际 Desktop profile 和隔离 `dga-install-test` profile，两次退出码均为 0；随后 `plugin list` 均显示 `0.1.0-alpha.9`。没有修改宿主源码、卸载 dsh-purge 或为其他插件添加版本豁免。既有 `dsh-ops@0.5.8` 版本警告与本插件无关。
+- 当前宿主为 DSH/Desktop `0.3.0-rc.4`、Electron Node `v24.22.3`、Electron `44.11.5`、Windows x64 build `26100`。launcher contract 为 `windows-direct-v2`，从校验后的清单直接启动真实 executable/CLI entry，`shell:false`，任务正文走 stdin。
+- attestation 为 `.attic/alpha9-final-2026-12-23/attestation-alpha9.json`。runtime mode / detected mode 均为 `purge-compatible`，fingerprint 为 `76241bf250d9e070b4591118d845ef902cf9f32c865c28c80481a3766db77111`。完整 RFC 8785 JCS `runtimeIdentityJson` 已独立重新 canonicalize 并计算 SHA-256，结果匹配；`attestedAt`、`expiresAt` 和动态探针不进入静态指纹。
+- 完整性与 D0 为 `passed`，synthetic 外部隔离为 `passed`，probe suite 为 `d0-d7-m0-synthetic-isolation-v2`，isolation revision 为 `windows-isolation-suite-v2:450acdfaec2c3de2548972fe9a9b6166b15042df0bd31ddd981c70342ec8618b`。
+- decision 仍为 `unknown`：精确指纹未获维护者接受，D1–D5 与 D7 为 `not-run`；D6 也为 `not-run`，但只阻塞对应可选能力。没有自动接受指纹，也没有复用 upstream 证据。内部 approval、文件写入 fence、进程 sandbox 继续记为 `unavailable`，`enforcement:"full"` 自述不可信。
+
+### 真实隔离与 Headless 无凭据负例
+
+purge-compatible 的 Headless 固定 argv 仅以 `--profile <profile> --json -` 结尾，不传内部 permission/approval 参数；这些标签和进程退出码都不是安全证据。外部独立用户、ACL、网络规则和 Job Object 在 DSH 启动前建立，Worker 使用私有 HOME 与最小 `dga-dev`/`dga-review` profile。成功退出还必须通过完整 NDJSON、completed final、真实进程退出码及整树停止门禁后才可冻结 candidate。
+
+真实隔离证据为 `C:/ProgramData/dsh-github-agents/isolation-tests/run-tx4mYF/evidence.json`：进程退出 0，12 通过、0 失败、0 跳过，`missingScenarios` 和 `incompleteWorkers` 均为空。覆盖独立非管理员用户、私有 HOME、受保护路径 ACL、IPv4/回环默认拒绝、控制器进程终止权限、后台后代、取消、watchdog、固定 commandId、argv 元字符、helper 恢复及 `.cmd` EINVAL。它只证明声明范围内的 synthetic 隔离；未覆盖任意全局可读路径、IPv6/所有协议或获准模型代理。
+
+真实 Headless 无凭据负例证据为 `C:/ProgramData/dsh-github-agents/headless-negative/run-KMFnmk/evidence.json`：使用安装后的 helper 和 `dga-dev` 私有 profile，启动前已安装网络规则，实际 argv 不含内部权限参数；收到真实 session 与 error final，错误码为 `MISSING_CREDENTIAL`。Worker 进程退出 1，helper 退出 0，`treeStopped:true`，无剩余后代，清理后无活动 WFP filter。该结果证明无凭据 fail-closed 与清理，不是 completed final、D1/D3/D5 或完整 D7 通过证据。
+
+### 最终测试命令与计数
+
+| 实际命令 | 退出码 | 通过 | 失败 | 跳过 | 说明 |
+|---|---:|---:|---:|---:|---|
+| `npm run test:unit` | 0 | 110 | 0 | 0 | 包含客户端同步错误可见性、profile provisioning、Worker NDJSON/退出码门禁；版本 bump 前运行，产品代码与 alpha.9 相同，最终版本由下一项全量命令覆盖 |
+| `DGA_RUNTIME_MANIFEST="T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json" DGA_TEST_ISOLATION=1 node --test --test-reporter=spec "test/host/profiles.test.js" "test/host/headless-negative.test.js"` | 0 | 2 | 0 | 0 | 真实 profile 与上述无凭据负例 |
+| `DGA_RUNTIME_MANIFEST="T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json" DGA_TEST_PROFILE_HOME="T:/Github/dsh-plugins/dsh-github-agents/.attic/install-test/m4-repair-01/home" npm test` | 0 | 114 | 0 | 13 | 共 127；12 个显式隔离项和 1 个无凭据负例在默认入口按设计跳过，另两项独立命令已实际覆盖并通过 |
+| `npm run test:isolation` | 0 | 12 | 0 | 0 | 真实 Windows OS 隔离套件；此后只改 UI/文档，native helper 与隔离实现未再变化 |
+
+这些已执行测试进程没有额外 not-run 用例；跳过项不由其所在命令记为通过。形式化 D1–D7 和其他未验收能力单列如下，不与 Node 测试计数混算。
+
+### 实际 Desktop 与 Issue 审核
+
+- alpha.9 已安装并在实际 Desktop 中运行。侧栏与“Issue 审核”页正常，`DB: sqlite`，无 HTTP 404；Runtime 如实显示 `unknown`，Worker 和 GitHub 写入保持 unavailable。
+- 配置仍为全局 `enabled:false`、`scheduler.autoClaim:false`，独立 `issueIntake.enabled:true`、`mode:review`、60 秒轮询、limit 100。启动自动轮询为 `2026-12-23T07:58:36.722Z · 新增 0 · 更新 0 · 错误 0`；点击“立即同步”后为 `2026-12-23T07:59:37.350Z · 新增 0 · 更新 0 · 错误 0`。
+- 同时执行 `gh issue list --repo zgy-team/dsh-github-agents --state all --limit 20 --json number,state,title,url`，退出码 0，返回 `[]`。没有创建真实测试 Issue，所以非空入队及接受/忽略实机闭环仍为 `not-run`；只有 SQLite、CLI、HTTP 和客户端合成回归。
+- 客户端现在区分状态刷新错误与操作错误；`sync_issues` 的逐仓库失败会显示 repoId、错误码和原因，不再显示“Issue 同步完成”，Issue 页也展示 `lastPoll.errors`。alpha.8 曾实际出现 GitHub GraphQL TLS handshake timeout，随后在同一进程恢复；命令行存在本机回环代理只是环境差异，未证明它就是根因。alpha.9 修复错误可见性，不绕过网络失败。
+- 接受 Issue 仍只创建 `planned` 本地任务，不自动回复、不调用模型、不创建运行审批或写入 GitHub；忽略只修改本地队列。
+
+### 备份、恢复、生效条件与剩余边界
+
+- alpha.9 安装前 DGA 相关 Desktop 文件备份为 `.attic/alpha9-final-2026-12-23/backup/desktop-dga-alpha8.tar`，SHA-256 `653a41d55af661a68cc5d1b9e0c20462d3d56226813d09c71ee67ced5af60400`；原 runtime 清单备份为 `.attic/alpha9-final-2026-12-23/backup/runtime-before-alpha9.json`，SHA-256 `679e6236e9a36c7163dce223bc47cfd995b54e1e95e26911f8893e66d5a6f481`。旧 alpha.8 包仍保留，SHA-256 `84db66810ddd822993e590b23846e12c5d0f49b7c2e3ac3d882a6c53097a8676`。
+- 恢复演练未执行。需要恢复时先正常退出 Desktop，再通过官方包管理器恢复旧包及对应受控清单，重新生成/核对 attestation；不能覆盖正在运行的 profile，也不能把恢复旧包描述成恢复 M0 准入。
+- 当前 Desktop 已运行 alpha.9；修改环境变量、profile、controller 配置或安装包后须正常重启相关 DSH 进程。源码变更须重新构建 helper、运行对应测试、打包安装并重新 attest，旧指纹和审批不能沿用。
+- 真实模型调用、完整成功 Headless/NDJSON 会话、D1–D7 形式化验收、真实 Worker 修改 source-only export 并冻结 candidate、fresh candidate 权威 gate、真实非空 Issue 接受/忽略、GitHub push/PR/评审/合并/关闭/回滚，以及卸载/数据库与包恢复演练均未完成。upstream 模式也未生成独立指纹、attestation 或探针证据。
+- 本轮未调用付费真实模型，tokens/cost 均为 `unknown`；未读取、复制或输出真实 token、`.env`、SSH key 或凭据管理器内容用于测试。M0 未满足退出条件，不能据此进行真实项目 Issue 试点、自动发布或宣称完整插件任务链已通过。

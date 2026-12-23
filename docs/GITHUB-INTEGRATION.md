@@ -1,5 +1,13 @@
 # GitHub / Git 集成 v0.3
 
+## 0. 当前实现状态
+
+本页其余章节描述完整信任模型与设计约束，不代表每一项都已落地。当前 `lib/github/gh-adapter.js` 已实现固定 argv 的 `push`、`createPr`、`getPr`、`merge`、`createRevertPr`，使用控制器本机的 `gh`/`git` 认证；不通过 shell，不传 `--force` 或 `--admin`，合并前核对 PR head/base 并向 `gh pr merge` 传 `--match-head-commit`，推送后核对远端分支 SHA，revert 分支已存在则拒绝覆盖。`TaskService` 在分别批准 `push`、`create_pr`、`merge`、`rollback` intent 后调用适配器，并用唯一 effect key 写回 succeeded/unknown/failed_known 回执；未知结果进入 `reconciling`，需人工核对真实远端后 `reconcile-effect`，不会盲重发。
+
+`TaskService` 已接入 Windows Headless Worker 适配器：从受信 base 导出 source-only 工作区，Worker 停止确认后由控制器采集变更并冻结 candidate；`WindowsFreshGateRunner` 只在精确 candidate 上重跑仓库白名单内全部必需命令，最新一轮任一检查失败/缺失/不在白名单或隔离证据不匹配都会使权威 gate 不成立，并阻止 `create_pr`、批准评审、`merge` 与受控关闭。可控的 `close_issue` 默认关闭；启用 `publish.autoClose` 时预批准只在人工批准合并成功且确认远端 `mergeSha` 后消费。`GhGitHubAdapter` 的 push 明确拒绝 `--force`/`--admin`，revert 分支已存在时拒绝覆盖。
+
+尚未完成或未验收：base 分支实时规则/保护分支检查、effect 重放的远端自动对账、webhook，以及真实 GitHub 写入/评审/合并/关闭/回滚端到端测试。真实模型 headless 与 M0 trusted 准入尚未通过，因此正常 UI 流程在本机当前状态不会获得可执行 Worker，也不会到达 GitHub 写入阶段；注入假执行器的回归不等同于真实远端验收。
+
 ## 1. 认证与读取
 
 MVP 使用控制器已有的 `gh` 认证，检查实际账号、组织和仓库权限，不输出 token。后期可采用 GitHub App 短期 installation token。读取 Issue、推分支、创建 PR 和组织管理是不同权限，不能把 repo 管理员等同组织管理员，也不创建假 bot Assignee。

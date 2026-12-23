@@ -1,6 +1,21 @@
 # 验收与测试策略 v0.3
 
-此文件定义待执行的验收，不是测试报告。本机预检支持显式 `purge-compatible` 设计，但当前 attestation 为 `unknown`，真实任务因指纹未接受、外部隔离缺失和探针未完成而不准入，见 [COMPATIBILITY](COMPATIBILITY.md)。真实模型端到端验收尚未执行。M0 首先选择实际支持的 Node/DSH/平台/runtime mode 并记录证据。建议实现后以 `npm test` 为全量入口，使用 Node 内置 test；CLI/adapter 测试使用真实注册/调用入口，而非仅检查字符串、导入或语法。
+此文件定义验收要求；本节另外记录 2026-12-23 的本机执行快照，完整的安装、指纹和界面证据见 [COMPATIBILITY](COMPATIBILITY.md) 第 11 节。当前 `purge-compatible` attestation 仍为 `unknown`：完整性与 D0 通过、指定 synthetic Windows 外部隔离证据通过，但静态指纹未获维护者接受，D1–D5 与 D7 未完成，D6 仍为 `not-run`。真实任务仍不准入，不能把外部隔离合成探针或真实无凭据 Headless 负例当成完整模型会话。
+
+## 本机已执行结果（2026-12-23）
+
+最终安装包为 `0.1.0-alpha.9`。以下命令均实际执行，退出码来自进程结果，不由测试名称推断：
+
+| 命令 | 退出码 | 通过 / 失败 / 跳过 | 证据与边界 |
+|---|---:|---|---|
+| `npm run test:unit` | 0 | 110 / 0 / 0 | 包含 Issue 同步错误展示与不误报成功、profile provisioning、Worker NDJSON/退出码门禁等回归 |
+| `DGA_RUNTIME_MANIFEST="T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json" DGA_TEST_ISOLATION=1 node --test --test-reporter=spec "test/host/profiles.test.js" "test/host/headless-negative.test.js"` | 0 | 2 / 0 / 0 | 真实 profile 组合与独立用户内的无凭据 Headless 负例；真实 `MISSING_CREDENTIAL`，Worker 退出 1，helper 0，整树停止且账户/防火墙无残留；不是 D1/D3/D5 或完整 D7 |
+| `DGA_RUNTIME_MANIFEST="T:/Github/dsh-plugins/dsh-github-agents/runtime.local.json" DGA_TEST_PROFILE_HOME="T:/Github/dsh-plugins/dsh-github-agents/.attic/install-test/m4-repair-01/home" npm test` | 0 | 114 / 0 / 13（共 127） | 12 个显式隔离项及 1 个无凭据负例在默认全量入口中按设计跳过；它们分别由独立命令实际执行并通过，不把跳过计为通过 |
+| `npm run test:isolation` | 0 | 12 / 0 / 0 | 真实独立 Windows 用户、ACL、IPv4 网络、进程可见性、Job Object 整树停止、取消、watchdog、固定 commandId、helper 恢复与 `.cmd` EINVAL；证据为 `C:/ProgramData/dsh-github-agents/isolation-tests/run-tx4mYF/evidence.json` |
+
+真实 Headless 负例证据为 `C:/ProgramData/dsh-github-agents/headless-negative/run-KMFnmk/evidence.json`。静态 runtime identity 的完整 RFC 8785 JCS 正文与 SHA-256 已独立重算匹配；最终 fingerprint、isolation revision 和 helper 摘要见兼容性文档。真实模型、完整成功 Headless 会话、真实 Worker source-only 修改、fresh gate、非空真实 Issue 接受/忽略及 GitHub 写入仍未验收。token/cost 均为 `unknown`。
+
+测试实现使用 Node 内置 test；CLI/adapter 测试使用真实注册/调用入口或明确标注的注入执行器。注入执行器只验证业务契约，不冒充真实 DSH、OS 隔离或 GitHub 验收。
 
 | 层 | 必测 |
 |---|---|

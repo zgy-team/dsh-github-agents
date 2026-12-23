@@ -4,7 +4,7 @@
 
 公开源码参考基线为 `841f76d3c51966375ebed9b25512ebce4ac02079`，CLI 清单为 `0.2.3-alpha.3`，Node engines 为 `^24.22.3 || >=26.13.1`。这些链接只说明该上游提交的契约，不证明本机安装、当前版本或修改版宿主行为。
 
-2026-12-17 复核时，本机为 DSH/Desktop `0.3.0-rc.2`、控制器 Node `v24.21.0`、Electron Node `v24.22.3`、Electron `44.11.5`、Windows x64；实际入口为解包的 `resources/app`，安全关键源码仍含 `dsh-purge` 旁路。此前的 `0.2.2-rc.5` 记录是历史预检。v0.3 将该变体纳入显式 `purge-compatible` 兼容模式，不再仅因 purge 的存在判定为不支持；当前 attestation 仍为 `unknown`，执行因指纹未接受、当前 runtime 的隔离复验和探针未完成而不准入。完整证据见 [COMPATIBILITY](COMPATIBILITY.md)。**兼容不等于已认证，版本号、help 和默认 YAML 也不是安全证明。**
+2026-12-17 复核时，本机为 DSH/Desktop `0.3.0-rc.2`、控制器 Node `v24.21.0`、Electron Node `v24.22.3`、Electron `44.11.5`、Windows x64；实际入口为解包的 `resources/app`，安全关键源码仍含 `dsh-purge` 旁路。此前的 `0.2.2-rc.5` 记录是历史预检。v0.3 将该变体纳入显式 `purge-compatible` 兼容模式，不再仅因 purge 的存在判定为不支持；当前 attestation 仍为 `unknown`，真实 Worker/GitHub 执行因指纹未接受、当前 runtime 的隔离复验和探针未完成而不准入。完整证据见 [COMPATIBILITY](COMPATIBILITY.md)。**兼容不等于已认证，版本号、help 和默认 YAML 也不是安全证明。**
 
 | 能力 | 公开参考证据 | 本机状态 / 本项目决策 |
 |---|---|---|
@@ -20,9 +20,17 @@
 
 本机 rc2 的实际装配使用 `dsh/lib/profile-boot.js` 的 `prepareProfile()` 创建空根配置，`dsh-app-boot` 的 `createRuntimeResolution()` 与 `PluginPackages` 解析 profile 包，再由 `boot()` 应用 bundle patches。宿主准备还包含 `provideCmdline()`、不可变启动环境快照和成功启动后的 readiness 提交；只执行 `--dump-config` 不证明服务已加载。
 
-当前 `index.js` / `cordis.patch.yml` 仅注入 `dgaRuntime` 控制服务。真实安装副本已验证服务注入、非 trusted attestation、HMR ready 和 Cordis 释放；对应回归为 `test/host/dsh-plugin.test.js`。这是后续 M4 工作的局部前置证据，不代表面板、任务执行、卸载/升级/回滚或完整 M4 已验收。
+当前 `index.js` / `cordis.patch.yml` 在注入 `dgaRuntime` 控制服务的同时，会在 Windows 且提供受信 manifest 时注入唯一 `TaskService` 控制器并装配 Worker/fresh gate/scheduler；Web 面板通过插件 owner-authenticated connection 注册。真实安装副本已验证服务注入、非 trusted attestation、HMR ready 和 Cordis 释放；对应回归为 `test/host/dsh-plugin.test.js`。该轮控制器、Worker 编排、调度、GitHub 适配器和面板有单元/集成回归，但当时最新包尚未重新安装到 Desktop；后续 alpha.5 实测见下文。真实模型任务、真实 GitHub 写入和完整 M4 端到端仍未验收。
 
-保留现有 Desktop profile 时，官方包装配通过 `loadProfileDirectory("dsh", dir, installAnchor)` 读取该目录，而不是另建控制面配置源。官方 `plugin --profile desktop add` 会自动把 bundle patch 加入组合；本机实际安装保留原有 12 个 bundle，最终 13 个。受控 desktop-host 加载退出 0，实际 Desktop 插件页也确认本插件已启用；受控验证明确提供本机 runtime manifest，普通 Desktop 未提供时服务保持 `configured:false`。该次 utility-process 验证的 readiness 为 `not-committed`、模型会话为 `not-started`，因此只证明真实装配、注入、attestation 和释放，不证明完整 Desktop readiness、任务执行或完整 M4。
+保留现有 Desktop profile 时，官方包装配通过 `loadProfileDirectory("dsh", dir, installAnchor)` 读取该目录，而不是另建控制面配置源。官方 `plugin --profile desktop add` 会自动把 bundle patch 加入组合；本机实际安装保留原有 12 个 bundle，最终 13 个。受控 desktop-host 加载退出 0，实际 Desktop 插件页也确认本插件已启用；受控验证明确提供本机 runtime manifest，普通 Desktop 未提供时服务保持 `configured:false`。该次 utility-process 验证的 readiness 为 `not-committed`、模型会话为 `not-started`，因此只证明真实装配、注入、attestation 和释放，不证明完整 Desktop readiness、真实任务执行或完整 M4。该段是早期安装记录；后续 alpha.9 已重新打包并安装到实际 Desktop，当前实测范围见 [COMPATIBILITY](COMPATIBILITY.md) 第 11 节。
+
+### 当前 Desktop Issue 收件实测（2026-12-22 至 2026-12-23）
+
+本机 rc.4 的真实插件管理器契约要求 `ctx.inject(['connection'], scope => …)`，再由该作用域的 `scope.connection.fetch.register()` 注册面板 API。直接 `ctx.get('connection')` 曾导致 alpha.3 面板 `invalid_response: HTTP 404`；alpha.4 修正后消失，alpha.5 保留同一接入方式并完成最终复验。
+
+alpha.5 已通过官方 `dsh.cmd plugin --profile desktop add` 离线安装，安装退出码 0。实际 Desktop 中侧栏、SQLite 和“Issue 审核”均可用，自动轮询及手动同步均显示错误 0；只读 `gh issue list` 同时确认没有开放 Issue。没有真实 Issue 入队后的接受/忽略实机样本，也没有模型、Worker 或 GitHub 写入。
+
+alpha.9 已在同一实际 Desktop 和隔离 `dga-install-test` profile 通过官方 CLI 升级并由 `plugin list` 确认，当前 attestation 为 `unknown` 而非旧包的 `not-attested`。完整性与 D0、synthetic Windows 外部隔离及真实无凭据 Headless 负例通过；D1–D5、D7 和真实成功模型会话仍未完成。alpha.9 面板启动轮询与手动同步同样为错误 0，并修复逐仓库同步错误被成功提示掩盖的问题。完整包哈希、配置、回归和剩余阻断见 [COMPATIBILITY](COMPATIBILITY.md) 第 11 节。
 
 ## 2. 运行时变体与准入
 
@@ -54,16 +62,20 @@ attested_at、expires_at 和动态探针结果不进入静态指纹；探针刷�
 
 ## 3. Headless 调用与 Windows 进程启动
 
-只有 `RuntimeAttestation=trusted`、runtime mode/fingerprint 匹配且外部执行环境就绪后，才在专用 checkout/export 对应的工作目录执行：
+只有 `RuntimeAttestation=trusted`、runtime mode/fingerprint 匹配且外部执行环境就绪后，才在专用 checkout/export 对应的工作目录执行。实际 launcher 从已校验清单解析 executable/CLI entry，以 `shell:false` 和固定 argv 直接启动，任务正文走 stdin；下面是两种 mode 的逻辑尾部参数：
 
 ```sh
+# upstream
 dsh --profile <approved-profile> --permission-mode workspace-write --approval-policy never --json - < task.txt > run.jsonl
+
+# purge-compatible
+dsh --profile <approved-profile> --json - < task.txt > run.jsonl
 ```
 
-这组参数是跨两种 runtime mode 的**传输兼容契约**，不是统一的权限语义：
+这组参数是**传输兼容契约**，不是统一的权限语义：
 
-- `upstream` 中，`never` 只有经真实负例确认后才表示拒绝权限升级；它仍不是命令白名单、网络控制或发布审批。
-- `purge-compatible` 中，实际代码可能把 `never` 和工具审批变成 allow；`workspace-write` 标签同样不可信。控制器必须按“请求的工具调用都可能执行”设计，由专用 profile、commandId 网关和外部 OS/VM 限制实际效果。
+- `upstream` 保留内部权限参数；`never` 只有经真实负例确认后才表示拒绝权限升级，它仍不是命令白名单、网络控制或发布审批。
+- `purge-compatible` 仅以 `--json -` 结尾，不传内部 permission/approval 参数。实际代码可能把 `never` 和工具审批变成 allow；`workspace-write` 标签同样不可信。控制器必须按“请求的工具调用都可能执行”设计，由专用 profile、commandId 网关和外部 OS/VM 限制实际效果。
 
 以上命令不是对本机立即运行真实模型的许可；当前仍须先完成准入。不得为了兼容而卸载 purge、修改探针结果或恢复一个并未经验证的安全声明。
 
@@ -75,7 +87,7 @@ Windows 不得直接假设 `.cmd` 可由 Node `spawn(..., { shell:false })` 启�
 4. 保留 stderr、stdout、退出码、进程身份和启动摘要；
 5. 不以 `shell:true` 作为默认修复。若某平台只能经命令脚本，必须单独论证转义、静态参数和注入负例。
 
-本机“直接 Desktop exe + `--expose-internals <desktop-host/lib/cli.js> --version`”已退出 0，但只证明版本入口。完整 Headless 调用仍须在 `purge-compatible` 准入和外部隔离中重测。
+本机“直接 Desktop exe + `--expose-internals <desktop-host/lib/cli.js> --version`”已退出 0；alpha.9 又在真实外部隔离中完成 `dga-dev` 无凭据 Headless 负例，获得 session/error final、Worker 退出 1 与整树停止证据。它没有调用模型，也不是 completed final；完整成功 Headless 会话、真实工具后代及 D1–D5/D7 仍须在 `purge-compatible` 准入和外部隔离中验收。
 
 ## 4. 凭据与外部隔离边界
 
